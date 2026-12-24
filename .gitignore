@@ -1,0 +1,8 @@
+node_modules/
+host
+.DS_Store
+.env*
+*.pem
+*.key
+*.log
+.build/
