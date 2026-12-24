@@ -43,7 +43,6 @@ final class Field: NSObject, NSTextViewDelegate {
         .map { NSColor(srgbRed: $0.0 / 255, green: $0.1 / 255, blue: $0.2 / 255, alpha: 1) }
 
     func run() {
-        NSApplication.shared.setActivationPolicy(.regular)
         window.title = "Ô nhận chữ"
         window.level = .floating
         window.contentView?.addSubview(text)
@@ -68,9 +67,6 @@ final class Field: NSObject, NSTextViewDelegate {
 
     private func obey(_ command: String) {
         switch command {
-        case "front":
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
         case "clear":
             text.string = ""
         case "flip": // the first patch shows another colour, to see how long that takes to the phone
@@ -80,12 +76,13 @@ final class Field: NSObject, NSTextViewDelegate {
             layer?.backgroundColor = (layer?.backgroundColor == colors[0].cgColor ? NSColor.white : colors[0]).cgColor
             CATransaction.commit()
             say(["flipped": Date().timeIntervalSince1970 * 1000])
-        case "where": // the middle of each patch, in points from the top left corner of the screen
-            let height = NSScreen.screens[0].frame.height
-            say(["patches": patch.subviews.map { view -> [Double] in
-                let middle = window.convertPoint(toScreen: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
-                return [middle.x, height - middle.y]
-            }, "active": NSApp.isActive])
+        case "where": // the middle of each patch and of the text, in points from the top left corner of the screen
+            let screen = NSScreen.screens[0].frame
+            func middle(_ view: NSView) -> [Double] {
+                let place = window.convertPoint(toScreen: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
+                return [place.x, screen.height - place.y]
+            }
+            say(["patches": patch.subviews.map(middle), "field": middle(text), "screen": [screen.width, screen.height], "active": NSApp.isActive])
         default:
             fail("unknown: \(command)")
         }
@@ -134,6 +131,7 @@ case ("type", let text?, nil):
         usleep(10_000)
     }
 case ("field", nil, nil):
+    NSApplication.shared.setActivationPolicy(.regular) // before the first window
     Field().run()
 default:
     fail("unknown command")

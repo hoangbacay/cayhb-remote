@@ -17,8 +17,8 @@ final class HelperTests: XCTestCase {
     func testTheNetworkPartRunsInItsBox() throws {
         guard let program = ProcessInfo.processInfo.environment["CAYHB_HELPER"] else { throw XCTSkip("the network part is not built") }
         let (codes, ready, lost) = (expectation(description: "code"), expectation(description: "ready"), expectation(description: "lost"))
-        var helper: Helper? = Helper()
-        try helper?.run(program: URL(fileURLWithPath: program), folder: folder.appendingPathComponent("own"), receive: { message in
+        let helper = Helper()
+        try helper.run(program: URL(fileURLWithPath: program), folder: folder.appendingPathComponent("own"), receive: { message in
             if message.t == "ready" { ready.fulfill() }
             if message.t == "pair-code", message.code?.count == 10 { codes.fulfill() }
         }, lost: { lost.fulfill() })
@@ -32,11 +32,11 @@ final class HelperTests: XCTestCase {
         }.resume()
         wait(for: [page], timeout: 10)
 
-        helper?.send(Message("access", on: true, round: 1))
-        helper?.send(Message("pair-open"))
+        helper.send(Message("access", on: true, round: 1))
+        helper.send(Message("pair-open"))
         wait(for: [codes], timeout: 10)
 
-        helper = nil // closes the pipe, as when this app ends
+        _ = try run("/usr/bin/pkill", ["-KILL", "-P", "\(getpid())"]) // as if it had crashed
         wait(for: [lost], timeout: 10)
     }
 

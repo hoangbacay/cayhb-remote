@@ -45,12 +45,28 @@ final class LiveTests: XCTestCase {
         XCTAssertTrue(lock.session(round: lock.turnOn(), on: true))
         hands = Hands(machine: mac, lock: lock, now: { ProcessInfo.processInfo.systemUptime })
         // A click brings the window to the front, as it does for a person.
-        click(in: text)
-        pump(3) { NSApp.isActive && Self.window.isKeyWindow }
+        pad.notes = []
+        click(in: pad)
+        pump(3) { pad.notes.count == 2 && NSApp.isActive && Self.window.isKeyWindow }
         XCTAssertTrue(NSApp.isActive && Self.window.isKeyWindow, "keystrokes would go somewhere else")
         Self.window.makeFirstResponder(text)
         text.string = ""
         pad.notes = []
+    }
+
+    // TEMP: a picture of GitHub's Mac when something fails
+    override func record(_ issue: XCTIssue) {
+        super.record(issue)
+        let file = NSTemporaryDirectory() + "fail.jpg"
+        for (tool, arguments) in [("/usr/sbin/screencapture", ["-x", "-t", "jpg", file]), ("/usr/bin/sips", ["-Z", "1000", "-s", "formatOptions", "50", file])] {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: tool)
+            process.arguments = arguments
+            process.standardOutput = FileHandle.nullDevice
+            try? process.run()
+            process.waitUntilExit()
+        }
+        print("SHOT \(name.filter(\.isLetter))-\(issue.sourceCodeContext.location?.lineNumber ?? 0) \((try? Data(contentsOf: URL(fileURLWithPath: file)))?.base64EncodedString() ?? "")")
     }
 
     // Typing
@@ -120,7 +136,12 @@ final class LiveTests: XCTestCase {
         pump(2) { text.string == "một i" }
         XCTAssertEqual(text.string, "một i")
         press(kVK_ANSI_A, [.command])
+        pump(2) { text.selectedRange().length == 5 }
+        XCTAssertEqual(text.selectedRange().length, 5)
+        NSPasteboard.general.clearContents()
         press(kVK_ANSI_C, [.command])
+        pump(2) { NSPasteboard.general.string(forType: .string) == "một i" }
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "một i")
         press(kVK_RightArrow)
         press(kVK_Return)
         press(kVK_ANSI_V, [.command])
@@ -136,9 +157,13 @@ final class LiveTests: XCTestCase {
     // The Mac's own Vietnamese input method
 
     func testTypesWhileTelexIsOn() throws {
-        let telex = try XCTUnwrap(source("com.apple.inputmethod.VietnameseIM.VietnameseTelex"), "no Telex here")
+        let method = "com.apple.inputmethod.VietnameseIM"
+        let telex = try XCTUnwrap(source("\(method).VietnameseTelex"), "no Telex here")
         let before = current()
-        TISEnableInputSource(telex)
+        for source in [try XCTUnwrap(source(method)), telex] {
+            XCTAssertEqual(TISEnableInputSource(source), noErr)
+            pump(1)
+        }
         XCTAssertEqual(TISSelectInputSource(telex), noErr)
         pump(1) { name(current()) == name(telex) }
         XCTAssertEqual(name(current()), name(telex))
@@ -307,7 +332,10 @@ final class LiveTests: XCTestCase {
     private func pump(_ seconds: Double, until done: () -> Bool = { false }) {
         let end = Date() + seconds
         while Date() < end, !done() {
-            if let event = NSApp.nextEvent(matching: .any, until: Date() + 0.01, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
+            if let event = NSApp.nextEvent(matching: .any, until: Date() + 0.01, inMode: .default, dequeue: true) {
+                if event.modifierFlags.contains(.command) { print("TEMP", event) }
+                NSApp.sendEvent(event)
+            }
         }
     }
 
@@ -384,6 +412,7 @@ private final class Pad: NSView {
         notes.append(note)
     }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { note(event) }
     override func mouseDragged(with event: NSEvent) { note(event) }
     override func mouseUp(with event: NSEvent) { note(event) }

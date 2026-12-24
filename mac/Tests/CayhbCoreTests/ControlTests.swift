@@ -186,9 +186,9 @@ final class ControlTests: XCTestCase {
     func testDoubleClick() {
         openSession()
         let click = [Input(t: "down", x: 0.5, y: 0.5), Input(t: "up", x: 0.5, y: 0.5)]
-        func clicks(after seconds: Double, at x: Double = 0.5) -> [String] {
+        func clicks(after seconds: Double, at x: Double = 0.5, button: Int = 0) -> [String] {
             time += seconds
-            for var i in click { i.x = x; input(i) }
+            for var i in click { (i.x, i.b) = (x, button); input(i) }
             return machine.take().filter { $0.hasPrefix("+") }
         }
         XCTAssertEqual(clicks(after: 1), ["+left 0.5 0.5 x1"])
@@ -196,6 +196,7 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(clicks(after: 0.2), ["+left 0.5 0.5 x3"])
         XCTAssertEqual(clicks(after: 0.8), ["+left 0.5 0.5 x1"], "too late")
         XCTAssertEqual(clicks(after: 0.2, at: 0.6), ["+left 0.6 0.5 x1"], "too far")
+        XCTAssertEqual(clicks(after: 0.2, at: 0.6, button: 1), ["+right 0.6 0.5 x1"], "another button")
     }
 
     func testResetLetsGo() {

@@ -110,8 +110,9 @@ final class EncoderTests: XCTestCase {
         queue.sync { encoder.bitrate(4000) }
         var slowest = 0.0
         for i in 0..<30 {
+            let pixels = pixels(at: i * 8, width: 1440, height: 900)
             let start = Date()
-            queue.sync { encoder.show(pixels(at: i * 8, width: 1440, height: 900)) }
+            queue.sync { encoder.show(pixels) }
             _ = wait(for: i + 1)
             if i > 0 { slowest = max(slowest, Date().timeIntervalSince(start)) } // the first one also starts the encoder
         }

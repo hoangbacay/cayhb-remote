@@ -111,11 +111,16 @@ class Safari {
 let app, field
 const safari = new Safari()
 
-before(async () => {
-  execFileSync('swiftc', ['-O', join(root, 'mac/Tests/live/hand.swift'), '-o', tool], { stdio: 'inherit' })
+async function start() {
   app = spawn(join(root, 'build/cayhb-remote.app/Contents/MacOS/cayhb-remote'), { stdio: ['ignore', 'inherit', 'inherit'] })
   app.ended = new Promise(done => app.on('exit', done))
   await until('the network part runs', () => fetch(site).then(r => r.ok, () => false))
+}
+const gone = () => until('nothing answers', () => fetch(site).then(() => false, () => true))
+
+before(async () => {
+  execFileSync('swiftc', ['-O', join(root, 'mac/Tests/live/hand.swift'), '-o', tool], { stdio: 'inherit' })
+  await start()
   field = new Field()
   await safari.open()
 })
@@ -174,7 +179,8 @@ test('Safari thấy đúng màn hình của Mac', async () => {
 })
 
 test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
-  field.tell('front')
+  const { field: [x, y], screen: [w, h] } = await field.ask('where')
+  for (const t of ['down', 'up']) await safari.act({ t, x: x / (w - 1), y: y / (h - 1) })
   await until('the field is in front', async () => (await field.ask('where')).active)
   field.tell('clear')
   const all = sentences.join(' ')
@@ -283,9 +289,13 @@ test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
   assert.equal(field.text, before)
 })
 
-test('thoát ứng dụng thì phần mạng cũng hết', async () => {
+test('thoát ứng dụng, hay ứng dụng bị tắt ngang, thì phần mạng cũng hết', async () => {
   hand('menu', app.pid, 'Thoát')
   assert.equal(await app.ended, 0)
-  await until('nothing answers', () => fetch(site).then(() => false, () => true))
+  await gone()
   assert.ok(existsSync(join(homedir(), 'Library/Application Support/cayhb-remote')))
+
+  await start()
+  app.kill('SIGKILL')
+  await gone()
 })
