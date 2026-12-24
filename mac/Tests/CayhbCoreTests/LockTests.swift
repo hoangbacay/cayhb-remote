@@ -29,23 +29,28 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(lock.controlling)
         XCTAssertTrue(lock.session(round: second, on: false))
         XCTAssertFalse(lock.controlling)
+
+        XCTAssertTrue(lock.session(round: second, on: true))
+        _ = lock.turnOn()
+        XCTAssertFalse(lock.controlling, "a new round starts empty")
     }
 
-    func testNothingHappensOnceTurnOffReturned() {
+    func testStopWaitsForWhatIsGoingOn() {
         let lock = Lock()
-        for _ in 0..<200 {
-            XCTAssertTrue(lock.session(round: lock.turnOn(), on: true))
-            let stopped = Flag()
-            let done = DispatchGroup()
-            for _ in 0..<4 {
-                DispatchQueue.global().async(group: done) {
-                    while lock.act({ if stopped.value { XCTFail("acted after Stop") } }) {}
-                }
+        XCTAssertTrue(lock.session(round: lock.turnOn(), on: true))
+        let inside = DispatchSemaphore(value: 0)
+        let finished = Shared(false)
+        DispatchQueue.global().async {
+            lock.act {
+                inside.signal()
+                Thread.sleep(forTimeInterval: 0.05)
+                finished.change { $0 = true }
             }
-            lock.turnOff()
-            stopped.value = true
-            done.wait()
         }
+        inside.wait()
+        lock.turnOff()
+        XCTAssertTrue(finished.value, "something still went on after Stop")
+        XCTAssertFalse(lock.act { XCTFail("acted after Stop") })
     }
 
     func testNobodyWaitsBehindALongText() {
@@ -65,12 +70,11 @@ final class LockTests: XCTestCase {
     }
 }
 
-/// A flag for several threads.
-final class Flag {
+/// A value for several threads.
+final class Shared<T> {
     private let lock = NSLock()
-    private var set = false
-    var value: Bool {
-        get { lock.lock(); defer { lock.unlock() }; return set }
-        set { lock.lock(); defer { lock.unlock() }; set = newValue }
-    }
+    private var held: T
+    init(_ value: T) { held = value }
+    var value: T { lock.lock(); defer { lock.unlock() }; return held }
+    func change(_ body: (inout T) -> Void) { lock.lock(); defer { lock.unlock() }; body(&held) }
 }

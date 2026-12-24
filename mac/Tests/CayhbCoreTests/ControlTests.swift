@@ -90,6 +90,16 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(control.state, .off)
     }
 
+    func testQuittingCanWaitUntilEverythingIsUndone() {
+        openSession()
+        let done = expectation(description: "done")
+        control.stop {
+            XCTAssertEqual(self.machine.take(), ["end"])
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+    }
+
     func testStopInTheMiddleOfALongText() {
         openSession()
         var count = 0
@@ -220,13 +230,15 @@ final class ControlTests: XCTestCase {
         receive(Message("pair-code", code: "0123456789", seconds: 120))
         XCTAssertEqual(control.pairing, .code("0123456789", until: 220))
         receive(Message("pair-ask", id: "q1", name: "iPhone"))
-        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: false))
+        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 0))
         control.answer(digits: "000000", keep: true)
         XCTAssertEqual(sent.last, Message("pair-answer", id: "q1", digits: "000000", allow: true, keep: true))
         receive(Message("pair-wrong", id: "q0"))
-        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: false), "about an older question")
+        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 0), "about an older question")
         receive(Message("pair-wrong", id: "q1"))
-        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: true))
+        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 1))
+        receive(Message("pair-wrong", id: "q1"))
+        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 2), "the window has to notice")
         receive(Message("pair-done", id: "q0"))
         XCTAssertNotEqual(control.pairing, .none)
         control.refuse()
