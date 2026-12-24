@@ -98,6 +98,12 @@ public struct Picture: Equatable {
     }
 }
 
+#if canImport(Darwin)
+private let systemWrite = Darwin.write
+#else
+private let systemWrite = Glibc.write
+#endif
+
 func bigEndian<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.bigEndian) { Data($0) } }
 
 func frame(_ message: Message) throws -> Data {
@@ -119,9 +125,9 @@ func frame(_ picture: Picture) -> Data {
 
 /// Reads what the network part says. Only one thread may use it.
 public final class FrameReader {
-    private let fd: Int32
+    private let handle: FileHandle // keeps the pipe open
 
-    public init(_ fd: Int32) { self.fd = fd }
+    public init(_ handle: FileHandle) { self.handle = handle }
 
     /// Waits for the next message. nil means that the network part has closed the pipe.
     public func next() throws -> Message? {
@@ -135,7 +141,7 @@ public final class FrameReader {
         var bytes = [UInt8](repeating: 0, count: count)
         var have = 0
         while have < count {
-            let n = bytes.withUnsafeMutableBytes { read(fd, $0.baseAddress! + have, count - have) }
+            let n = bytes.withUnsafeMutableBytes { read(handle.fileDescriptor, $0.baseAddress! + have, count - have) }
             if n < 0 && errno == EINTR { continue }
             if n == 0 && have == 0 && mayEnd { return nil }
             guard n > 0 else { throw LinkError.broken }
@@ -149,7 +155,7 @@ public final class FrameReader {
 public final class Outbox {
     private static let mostPictures = 3
 
-    private let fd: Int32
+    private let handle: FileHandle // keeps the pipe open
     private let failed: () -> Void
     private let queue = DispatchQueue(label: "cayhb.outbox", qos: .userInteractive)
     private let lock = NSLock()
@@ -157,8 +163,8 @@ public final class Outbox {
     private var broken = false // only on the queue
 
     /// failed is called once, when the network part is gone.
-    public init(_ fd: Int32, failed: @escaping () -> Void) {
-        self.fd = fd
+    public init(_ handle: FileHandle, failed: @escaping () -> Void) {
+        self.handle = handle
         self.failed = failed
         signal(SIGPIPE, SIG_IGN) // a closed pipe is an error to handle, not a reason to die
     }
@@ -187,11 +193,7 @@ public final class Outbox {
         guard !broken else { return }
         var rest = bytes[...]
         while !rest.isEmpty {
-            #if canImport(Darwin)
-            let n = rest.withUnsafeBytes { Darwin.write(fd, $0.baseAddress!, $0.count) }
-            #else
-            let n = rest.withUnsafeBytes { Glibc.write(fd, $0.baseAddress!, $0.count) }
-            #endif
+            let n = rest.withUnsafeBytes { systemWrite(handle.fileDescriptor, $0.baseAddress!, $0.count) }
             if n < 0 && errno == EINTR { continue }
             guard n > 0 else {
                 broken = true

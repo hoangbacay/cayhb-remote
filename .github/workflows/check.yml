@@ -1,4 +1,4 @@
-# Checks every push on a Mac of GitHub's, never on the owner's Mac.
+# Checks every push on Macs of GitHub's, never on the owner's Mac.
 # Uses no actions from others and may only read this repository.
 name: check
 on: push
@@ -7,7 +7,12 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        # The first is an Intel Mac like the one this is made for.
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - name: Get the code
@@ -15,9 +20,13 @@ jobs:
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
+      - name: Use the newest Go that is installed here
+        run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - name: What is installed here
         run: sw_vers && swift --version && go version
-      - name: Test the Mac app's core
+      - name: Test the Mac app
         run: swift test --package-path mac
       - name: Test the network part
         run: go test ./...
+      - name: Build the Mac app
+        run: mac/build.sh

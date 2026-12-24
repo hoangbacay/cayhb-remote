@@ -10,6 +10,7 @@ var targets: [Target] = [
 #if os(macOS)
 targets += [
     .target(name: "CayhbMac", dependencies: ["CayhbCore"]),
+    .testTarget(name: "CayhbMacTests", dependencies: ["CayhbCore", "CayhbMac"]),
     .executableTarget(name: "cayhb-remote", dependencies: ["CayhbCore", "CayhbMac"]),
 ]
 #endif

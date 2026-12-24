@@ -9,7 +9,7 @@ public final class Control {
     public enum Pairing: Equatable {
         case none
         case code(String, until: Double)
-        case ask(id: String, name: String, wrong: Bool)
+        case ask(id: String, name: String, wrong: Int) // so many times
         case failed(String)
     }
 
@@ -55,11 +55,12 @@ public final class Control {
         changed()
     }
 
-    /// Nothing leaves this Mac and nothing is typed any more once this returns.
-    public func stop() {
+    /// Nothing leaves this Mac and nothing is typed any more once this returns. done follows when
+    /// everything that the session needed is undone.
+    public func stop(done: @escaping () -> Void = {}) {
         lock.turnOff()
         send(Message("access"))
-        close()
+        close(done)
     }
 
     public func addDevice() {
@@ -68,7 +69,7 @@ public final class Control {
 
     /// Lets the device in that shows these digits.
     public func answer(digits: String, keep: Bool) {
-        guard state == .waiting, case .ask(let id, _, _) = pairing else { return }
+        guard case .ask(let id, _, _) = pairing else { return }
         send(Message("pair-answer", id: id, digits: digits, allow: true, keep: keep))
     }
 
@@ -113,9 +114,12 @@ public final class Control {
         desk.sync {}
     }
 
-    private func close() {
+    private func close(_ done: @escaping () -> Void = {}) {
         set { question = .none }
-        desk.async { self.finish() }
+        desk.async {
+            self.finish()
+            done()
+        }
     }
 
     private func handle(_ m: Message) {
@@ -167,9 +171,9 @@ public final class Control {
             set { question = .code(m.code ?? "", until: now() + Double(m.seconds ?? 0)) }
         case ("pair-ask", _):
             if busy { return send(Message("pair-answer", id: m.id)) }
-            set { question = .ask(id: m.id ?? "", name: m.name ?? "", wrong: false) }
-        case ("pair-wrong", .ask(let id, let name, _)) where id == m.id:
-            set { question = .ask(id: id, name: name, wrong: true) }
+            set { question = .ask(id: m.id ?? "", name: m.name ?? "", wrong: 0) }
+        case ("pair-wrong", .ask(let id, let name, let wrong)) where id == m.id:
+            set { question = .ask(id: id, name: name, wrong: wrong + 1) }
         case ("pair-done", .ask(let id, _, _)) where id == m.id:
             set { question = .none }
         case ("error", _):

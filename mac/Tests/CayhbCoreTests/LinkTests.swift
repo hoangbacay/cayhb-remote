@@ -17,7 +17,7 @@ final class LinkTests: XCTestCase {
             try? pipe.fileHandleForWriting.close()
         }
         kept.append(pipe)
-        return FrameReader(pipe.fileHandleForReading.fileDescriptor)
+        return FrameReader(pipe.fileHandleForReading)
     }
     private var kept: [Pipe] = []
 
@@ -84,7 +84,7 @@ final class LinkTests: XCTestCase {
 
     func testOutboxNeverMakesTheCameraWait() throws {
         let pipe = Pipe() // nobody reads
-        let outbox = Outbox(pipe.fileHandleForWriting.fileDescriptor) {}
+        let outbox = Outbox(pipe.fileHandleForWriting) {}
         let big = Picture(key: false, micros: 0, data: Data(count: 1 << 20))
         let start = Date()
         var taken = 0
@@ -94,26 +94,27 @@ final class LinkTests: XCTestCase {
         XCTAssertLessThan(taken, 10, "pictures pile up")
         outbox.send(Message("access")) // messages are never dropped
 
-        let reader = FrameSkipper(pipe.fileHandleForReading.fileDescriptor)
+        let reader = FrameSkipper(handle: pipe.fileHandleForReading)
         XCTAssertEqual(try reader.messagesAfter(pictures: taken), [Message("access")])
         XCTAssertTrue(outbox.send(big), "takes pictures again")
     }
 
-    func testOutboxTellsWhenTheNetworkPartIsGone() throws {
+    func testOutboxTellsOnceWhenTheNetworkPartIsGone() throws {
         let pipe = Pipe()
         try pipe.fileHandleForReading.close()
-        let failed = expectation(description: "failed")
-        let outbox = Outbox(pipe.fileHandleForWriting.fileDescriptor) { failed.fulfill() }
-        outbox.send(Message("access"))
-        outbox.send(Message("access"))
-        wait(for: [failed], timeout: 5)
+        let calls = Shared(0)
+        let outbox = Outbox(pipe.fileHandleForWriting) { calls.change { $0 += 1 } }
+        for _ in 0..<3 { outbox.send(Message("access")) }
+        let end = Date() + 5
+        while calls.value == 0 && Date() < end { Thread.sleep(forTimeInterval: 0.01) }
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(calls.value, 1)
     }
 }
 
 /// Reads frames without looking into pictures.
 private struct FrameSkipper {
     let handle: FileHandle
-    init(_ fd: Int32) { handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false) }
 
     func messagesAfter(pictures: Int) throws -> [Message] {
         for i in 0...pictures {
