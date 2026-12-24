@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pion/ice/v4"
 	"github.com/pion/interceptor"
 	"github.com/pion/interceptor/pkg/nack"
 	"github.com/pion/logging"
@@ -126,6 +127,7 @@ func (p *Peer) open(set func(*webrtc.SettingEngine)) error {
 	var settings webrtc.SettingEngine
 	settings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6})
 	settings.SetICETimeouts(goneAfter, deadAfter, aliveEvery)
+	settings.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled) // it would read packets from anybody nearby
 	settings.LoggerFactory = silent
 	if set != nil {
 		set(&settings)

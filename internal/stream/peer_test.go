@@ -6,6 +6,7 @@ import (
 	"io"
 	"maps"
 	"math/rand/v2"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/pion/logging"
 	"github.com/pion/rtcp"
+	"github.com/pion/transport/v5"
 	"github.com/pion/transport/v5/vnet"
 	"github.com/pion/webrtc/v4"
 
@@ -58,7 +60,7 @@ func (m *mac) seen() string {
 
 // wan is a network with two hosts, a delay each way and a limited speed towards the phone.
 type wan struct {
-	mac, phone *vnet.Net
+	mac, phone transport.Net
 	cut        atomic.Bool
 }
 
@@ -68,12 +70,13 @@ func newWAN(t *testing.T, delay time.Duration, bps int) *wan {
 	quiet := logging.NewDefaultLoggerFactory()
 	r, err := vnet.NewRouter(&vnet.RouterConfig{CIDR: "10.0.0.0/24", MinDelay: delay, LoggerFactory: quiet})
 	must(t, err)
-	w.mac, err = vnet.NewNet(&vnet.NetConfig{StaticIPs: []string{"10.0.0.1"}})
+	mac, err := vnet.NewNet(&vnet.NetConfig{StaticIPs: []string{"10.0.0.1"}})
 	must(t, err)
-	w.phone, err = vnet.NewNet(&vnet.NetConfig{StaticIPs: []string{"10.0.0.2"}})
+	phone, err := vnet.NewNet(&vnet.NetConfig{StaticIPs: []string{"10.0.0.2"}})
 	must(t, err)
-	must(t, r.AddNet(w.mac))
-	slow, err := vnet.NewQueue(w.phone, vnet.NewTBFQueue(bps, 3000, 1<<20))
+	w.mac, w.phone = mac, phone
+	must(t, r.AddNet(mac))
+	slow, err := vnet.NewQueue(phone, vnet.NewTBFQueue(bps, 3000, 1<<20))
 	must(t, err)
 	must(t, r.AddNet(slow))
 	r.AddChunkFilter(func(vnet.Chunk) bool { return !w.cut.Load() })
@@ -179,6 +182,34 @@ func TestVideoArrives(t *testing.T) {
 	}
 }
 
+// ports notes where the Mac listens.
+type ports struct {
+	transport.Net
+	sync.Mutex
+	all []int
+}
+
+func (p *ports) ListenUDP(network string, at *net.UDPAddr) (transport.UDPConn, error) {
+	p.Lock()
+	p.all = append(p.all, at.Port)
+	p.Unlock()
+	return p.Net.ListenUDP(network, at)
+}
+
+// Port 5353 gets names like phone.local from anybody in the same Wi-Fi. The phone finds the Mac without them.
+func TestReadsNothingFromStrangersNearby(t *testing.T) {
+	t.Parallel()
+	m, w := &mac{}, newWAN(t, 0, 1e9)
+	seen := &ports{Net: w.mac}
+	w.mac = seen
+	dial(t, w, &Order{}, m)
+	seen.Lock()
+	defer seen.Unlock()
+	if len(seen.all) == 0 || slices.Contains(seen.all, 5353) {
+		t.Fatalf("listens on %v", seen.all)
+	}
+}
+
 func TestInputOnceAndInOrder(t *testing.T) {
 	t.Parallel()
 	m, o := &mac{}, &Order{}
@@ -222,11 +253,12 @@ func TestMisuseClosesPeer(t *testing.T) {
 			m := &mac{}
 			_, phone := dial(t, newWAN(t, 0, 1e9), &Order{}, m)
 			misuse(phone)
-			wait(t, "closed", func() bool {
-				m.Lock()
-				defer m.Unlock()
-				return len(m.states) == 2 && !m.states[1] && phone.Closed.Load()
-			})
+			wait(t, "closed", phone.Closed.Load)
+			m.Lock()
+			if n := len(m.states); n > 0 && m.states[n-1] { // it may be over before the Mac heard of it
+				t.Error("the Mac still counts on the phone")
+			}
+			m.Unlock()
 			want := ""
 			if name == "gap" {
 				want = "text1 reset"
