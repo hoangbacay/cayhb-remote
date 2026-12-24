@@ -1,0 +1,16 @@
+# Kết quả dựng
+/build/
+/mac/.build/
+/test/out/
+node_modules/
+
+# Dữ liệu của máy không bao giờ nằm trong repo
+devices.json
+tailscale*.state
+*.log
+*.pem
+*.key
+*.p12
+*.mobileprovision
+.env*
+.DS_Store
