@@ -130,7 +130,7 @@ export class Safari {
   // Pretends to have Face ID and that it always sees the right face.
   faceId() {
     return this.#send('POST', `${this.path}/webauthn/authenticator`, {
-      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
+      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserConsenting: true, isUserVerified: true,
     })
   }
   async close() {

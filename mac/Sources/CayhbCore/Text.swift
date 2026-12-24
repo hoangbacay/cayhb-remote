@@ -1,19 +1,23 @@
 import Foundation
 
+private let most = 20 // units in one keystroke, the system cuts off the rest
+
 /// Splits text into what one keystroke each can carry: whole characters as a person sees them, so
-/// that an app never gets half an emoji or a letter without its marks.
+/// that an app never gets half an emoji or a letter without its marks. A short text goes one by one,
+/// as from a real keyboard. For a long one that would keep a slow app busy far too long.
 func keystrokes(_ text: String) -> [[UInt16]] {
-    let most = 20 // the system cuts off the rest
-    return text.precomposedStringWithCanonicalMapping.flatMap { character -> [[UInt16]] in
+    let characters = text.precomposedStringWithCanonicalMapping.flatMap { character in
         let units = Array(String(character).utf16)
-        guard units.count > most else { return [units] }
-        var parts: [[UInt16]] = [[]]
-        for scalar in character.unicodeScalars {
-            let units = Array(String(scalar).utf16)
-            if parts[parts.count - 1].count + units.count > most { parts.append([]) }
-            parts[parts.count - 1] += units
-        }
-        return parts
+        return units.count > most ? packed(character.unicodeScalars.map { Array(String($0).utf16) }) : [units]
+    }
+    return characters.count > 40 ? packed(characters) : characters
+}
+
+/// Puts as many as possible into one keystroke without cutting any of them.
+private func packed(_ list: [[UInt16]]) -> [[UInt16]] {
+    list.reduce(into: [[]]) { parts, units in
+        if parts[parts.count - 1].count + units.count > most { parts.append([]) }
+        parts[parts.count - 1] += units
     }
 }
 

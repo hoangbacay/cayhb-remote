@@ -35,9 +35,12 @@ public final class Control {
     private var list: [Device] = []
 
     /// send and show pass things on to the network part. show returns false if it dropped the picture.
-    public init(machine: Machine, now: @escaping () -> Double, send: @escaping (Message) -> Void, show: @escaping (VideoFrame) -> Bool) {
+    public init(
+        machine: Machine, now: @escaping () -> Double, rest: @escaping (Double) -> Void = { Thread.sleep(forTimeInterval: $0) },
+        send: @escaping (Message) -> Void, show: @escaping (VideoFrame) -> Bool
+    ) {
         (self.machine, self.now, self.send, self.show) = (machine, now, send, show)
-        hands = Hands(machine: machine, lock: lock, now: now)
+        hands = Hands(machine: machine, lock: lock, now: now, rest: rest)
     }
 
     public var state: State {

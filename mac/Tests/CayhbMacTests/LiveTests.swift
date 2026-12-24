@@ -44,8 +44,9 @@ final class LiveTests: XCTestCase {
         mac = ThisMac { _ in }
         let lock = Lock()
         XCTAssertTrue(lock.session(round: lock.turnOn(), on: true))
-        hands = Hands(machine: mac, lock: lock, now: { ProcessInfo.processInfo.systemUptime })
+        hands = Hands(machine: mac, lock: lock, now: { ProcessInfo.processInfo.systemUptime }, rest: { [unowned self] in pump($0) })
         // A click brings the window to the front, as it does for a person.
+        pump(5) { Self.window.occlusionState.contains(.visible) }
         pad.notes = []
         click(in: pad)
         pump(3) { pad.notes.count == 2 && NSApp.isActive && Self.window.isKeyWindow }
@@ -73,10 +74,20 @@ final class LiveTests: XCTestCase {
     // Typing
 
     func testTypesVietnamese() throws {
-        let all = try sentences().joined(separator: " ") + " 👨‍👩‍👧‍👦🇻🇳 1️⃣"
-        for word in words(all) { hands.act(Input(t: "text", s: word)) }
-        pump(10) { text.string == all }
-        XCTAssertEqual(text.string, all)
+        types(try sentences().joined(separator: " ") + " 👨‍👩‍👧‍👦🇻🇳 1️⃣")
+    }
+
+    /// Word by word as a person types, and in long pieces as the page sends a paste.
+    private func types(_ all: String) {
+        let pieces = stride(from: 0, to: all.count, by: 200).map { String(all.dropFirst($0).prefix(200)) }
+        for parts in [words(all), pieces] {
+            text.string = ""
+            let start = Date()
+            for part in parts { hands.act(Input(t: "text", s: part)) }
+            pump(10) { text.string == all }
+            print("\(all.count) characters in \(parts.count) parts took \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+            XCTAssertEqual(text.string, all)
+        }
     }
 
     func testErasesWhole() {
@@ -181,10 +192,7 @@ final class LiveTests: XCTestCase {
         pump(1)
         XCTAssertNotEqual(name(current()), name(telex), "Telex came back during the session")
 
-        let all = try sentences().prefix(10).joined(separator: " ")
-        for word in words(all) { hands.act(Input(t: "text", s: word)) }
-        pump(5) { text.string == all }
-        XCTAssertEqual(text.string, all)
+        types(try sentences().prefix(10).joined(separator: " "))
 
         inputSource.restore()
         pump(1) { name(current()) == name(telex) }
@@ -215,11 +223,7 @@ final class LiveTests: XCTestCase {
         }
         XCTAssertEqual(text.string, "tiếng ", "OpenKey does nothing here, so this shows nothing")
 
-        text.string = ""
-        let all = try sentences().joined(separator: " ")
-        for word in words(all) { hands.act(Input(t: "text", s: word)) }
-        pump(10) { text.string == all }
-        XCTAssertEqual(text.string, all)
+        types(try sentences().joined(separator: " "))
         try corrects()
         correctsSuggestion()
     }

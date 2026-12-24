@@ -38,8 +38,10 @@ final class Pointer {
         let whole = (x: rest.x.rounded(.towardZero), y: rest.y.rounded(.towardZero))
         guard whole != (0, 0) else { return }
         rest = (rest.x - whole.x, rest.y - whole.y)
-        Injected.post(CGEvent(
-            scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: Int32(whole.y), wheel2: Int32(whole.x), wheel3: 0))
+        let event = CGEvent(
+            scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: Int32(whole.y), wheel2: Int32(whole.x), wheel3: 0)
+        event?.flags = [] // a new event still has some of the click before, and Command would zoom
+        Injected.post(event)
     }
 
     private func event(_ kind: CGEventType, _ x: Double, _ y: Double, _ button: Button) -> CGEvent? {

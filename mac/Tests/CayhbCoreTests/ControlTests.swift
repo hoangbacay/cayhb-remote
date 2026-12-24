@@ -30,13 +30,22 @@ final class ControlTests: XCTestCase {
     private var sent: [Message] = []
     private var pictures: [VideoFrame] = []
     private var time = 100.0
+    private var rested = 0.0
+    private var onRest: (() -> Void)?
     private var control: Control!
 
     override func setUp() {
         machine = FakeMachine()
         sent = []
         pictures = []
-        control = Control(machine: machine, now: { [unowned self] in time }, send: { [unowned self] in sent.append($0) }, show: { [unowned self] in pictures.append($0); return true })
+        rested = 0
+        onRest = nil
+        let rest: (Double) -> Void = { [unowned self] in
+            time += $0
+            rested += $0
+            onRest?()
+        }
+        control = Control(machine: machine, now: { [unowned self] in time }, rest: rest, send: { [unowned self] in sent.append($0) }, show: { [unowned self] in pictures.append($0); return true })
     }
 
     private func receive(_ messages: Message...) {
@@ -109,16 +118,44 @@ final class ControlTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.01)
         }
         input(Input(t: "text", s: String(repeating: "a", count: 500)))
-        let typed = machine.take().filter { $0 == "'a'" }.count
-        XCTAssertTrue((3...10).contains(typed), "\(typed) letters typed")
+        let typed = machine.take().filter { $0.hasPrefix("'a") }.count
+        XCTAssertTrue((3...10).contains(typed), "\(typed) of 25 keystrokes")
         control.settle()
         XCTAssertEqual(control.state, .off)
+    }
+
+    /// Whatever waits in a slow app still arrives after Stop.
+    func testNoLongRowOfKeystrokesWaitsInASlowApp() {
+        openSession()
+        let word = Input(t: "text", s: String(repeating: "a", count: 40))
+        input(word)
+        XCTAssertEqual(rested, 0, accuracy: 0.001, "a word goes out at once")
+        input(word)
+        XCTAssertEqual(rested, 0.4, accuracy: 0.001)
+        time += 1
+        input(word)
+        XCTAssertEqual(rested, 0.4, accuracy: 0.001, "the app has caught up")
+        input(Input(t: "erase", n: 39))
+        XCTAssertEqual(rested, 0.81, accuracy: 0.001)
+        for _ in 0..<40 { input(Input(t: "key", k: 0, down: true)) }
+        XCTAssertEqual(rested, 1.21, accuracy: 0.001)
+        control.stop()
+        input(word, word, Input(t: "erase", n: 39))
+        XCTAssertEqual(rested, 1.21, accuracy: 0.001, "waits although nothing is typed any more")
+    }
+
+    func testStopWhileAKeystrokeWaits() {
+        openSession()
+        onRest = { [unowned self] in if rested > 0.001 { control.stop() } }
+        let word = Input(t: "text", s: String(repeating: "a", count: 40))
+        input(word, word)
+        XCTAssertEqual(machine.take().filter { $0 == "'a'" }.count, 40)
     }
 
     func testSlowingDownDoesNotWaitForALongText() {
         openSession()
         machine.onType = { Thread.sleep(forTimeInterval: 0.01) }
-        control.receive(Message("input", input: Input(t: "text", s: String(repeating: "a", count: 100))))
+        for _ in 0..<5 { control.receive(Message("input", input: Input(t: "text", s: String(repeating: "a", count: 400)))) }
         control.receive(Message("bitrate", kbps: 300))
         control.receive(Message("session", round: 1))
         Thread.sleep(forTimeInterval: 0.2)
@@ -127,7 +164,7 @@ final class ControlTests: XCTestCase {
         XCTAssertFalse(early.contains("end"), "the phone said goodbye after the text, so the text comes first")
         control.settle()
         let late = machine.take()
-        XCTAssertEqual((early + late).filter { $0 == "'a'" }.count, 100)
+        XCTAssertEqual((early + late).filter { $0 == "'\(String(repeating: "a", count: 20))'" }.count, 100)
         XCTAssertEqual(late.last, "end")
     }
 
