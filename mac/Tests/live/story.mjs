@@ -179,8 +179,8 @@ test('từ xa không giấu được dải đỏ', async () => {
   const first = bar()
   const aside = await drag(-100, 100)
   assert.ok(Math.abs(aside.x - first.x + 100) < 20 && Math.abs(aside.y - first.y - 100) < 20, `it is in the way and does not move: ${JSON.stringify([first, aside])}`)
-  await drag(5000, 5000)
-  await drag(-5000, -5000)
+  // Not into a corner, where macOS opens things of its own.
+  for (const [dx, dy] of [[5000, 0], [0, 5000], [-5000, 0], [0, -5000]]) await drag(dx, dy)
 
   // Hide all other apps.
   for (const down of [true, false]) await safari.act({ t: 'key', k: 4, f: 12, down })
@@ -272,6 +272,7 @@ test('nhớ thiết bị bằng Face ID giả của Safari', async t => {
   await safari.sees('MacBook đã cho phép')
   await safari.click('make')
   await safari.controls().catch(async e => {
+    shot('nho-hong')
     console.log('TEMP the page says:', await safari.run(() => document.getElementById('notice').textContent))
     throw e
   })

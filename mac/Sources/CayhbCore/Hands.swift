@@ -37,22 +37,26 @@ final class Hands {
     private static let delete: UInt16 = 51
     private static let arrows: ClosedRange<UInt16> = 123...126
     private static let modifiers: [(flag: Flags, code: UInt16)] = [(.shift, 56), (.control, 59), (.option, 58), (.command, 55)]
+    private static let atOnce = 40.0 // keystrokes
+    private static let keyTime = 0.01 // for an app to work one off
     private static let clickTime = 0.5
     private static let clickDistance = 0.005 // of the screen
 
     private let machine: Machine
     private let lock: Lock
     private let now: () -> Double
+    private let rest: (Double) -> Void
 
     private var keys: [UInt16] = []
     private var flags: Flags = []
+    private var busy = -Double.infinity // until then an app has something to do
     private var button: Button?
     private var x = -1.0, y = -1.0 // unknown
     private var clicks = 0
     private var clicked = (button: Button.left, time: -Double.infinity, x: 0.0, y: 0.0)
 
-    init(machine: Machine, lock: Lock, now: @escaping () -> Double) {
-        (self.machine, self.lock, self.now) = (machine, lock, now)
+    init(machine: Machine, lock: Lock, now: @escaping () -> Double, rest: @escaping (Double) -> Void) {
+        (self.machine, self.lock, self.now, self.rest) = (machine, lock, now, rest)
     }
 
     func act(_ input: Input) {
@@ -75,13 +79,13 @@ final class Hands {
             release(UInt16(input.k))
         case "text":
             for units in keystrokes(input.s) {
-                guard lock.act({ machine.type(units) }) else { return }
+                guard strike({ machine.type(units) }) else { return }
             }
         case "erase":
             // An inline suggestion would swallow the first Delete. The empty character makes it go away.
-            guard lock.act({ machine.type([0x202F]) }) else { return }
+            guard strike({ machine.type([0x202F]) }) else { return }
             for _ in 0...input.n {
-                guard lock.act({
+                guard strike({
                     machine.key(Self.delete, down: true, flags: [])
                     machine.key(Self.delete, down: false, flags: [])
                 }) else { return }
@@ -100,6 +104,16 @@ final class Hands {
         lift()
         if let held = button { machine.button(held, down: false, x: x, y: y, clicks: clicks, flags: []) }
         button = nil
+    }
+
+    /// One keystroke. What still waits in a slow app arrives even after Stop, so no long row may
+    /// build up there.
+    private func strike(_ body: () -> Void) -> Bool {
+        guard lock.controlling else { return false }
+        busy = max(busy, now()) + Self.keyTime
+        let wait = busy - now() - Self.atOnce * Self.keyTime
+        if wait > 0 { rest(wait) }
+        return lock.act(body)
     }
 
     private func move(_ x: Double, _ y: Double) {
@@ -127,7 +141,7 @@ final class Hands {
             guard lock.act({ machine.key(m.code, down: true, flags: more) }) else { return }
             flags = more
         }
-        if lock.act({ machine.key(code, down: true, flags: marked(code)) }), !keys.contains(code) { keys.append(code) }
+        if strike({ machine.key(code, down: true, flags: marked(code)) }), !keys.contains(code) { keys.append(code) }
     }
 
     private func marked(_ code: UInt16) -> Flags { Self.arrows.contains(code) ? flags.union(.arrow) : flags }
