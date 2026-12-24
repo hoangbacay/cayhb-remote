@@ -19,7 +19,7 @@ public final class Control {
     private let machine: Machine
     private let now: () -> Double
     private let send: (Message) -> Void
-    private let show: (Picture) -> Bool
+    private let show: (VideoFrame) -> Bool
     private let lock = Lock()
     private let hands: Hands
 
@@ -35,7 +35,7 @@ public final class Control {
     private var list: [Device] = []
 
     /// send and show pass things on to the network part. show returns false if it dropped the picture.
-    public init(machine: Machine, now: @escaping () -> Double, send: @escaping (Message) -> Void, show: @escaping (Picture) -> Bool) {
+    public init(machine: Machine, now: @escaping () -> Double, send: @escaping (Message) -> Void, show: @escaping (VideoFrame) -> Bool) {
         (self.machine, self.now, self.send, self.show) = (machine, now, send, show)
         hands = Hands(machine: machine, lock: lock, now: now)
     }
@@ -101,7 +101,7 @@ public final class Control {
 
     // The camera
 
-    public func picture(_ picture: Picture) {
+    public func picture(_ picture: VideoFrame) {
         var dropped = false
         lock.act { dropped = !show(picture) }
         if dropped { lock.act { machine.keyFrame() } } // those that follow would build on the missing one

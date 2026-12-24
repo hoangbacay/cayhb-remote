@@ -32,7 +32,7 @@ public final class Helper {
 
     public func send(_ message: Message) { outbox.send(message) }
     /// Returns false if the picture was dropped.
-    public func send(_ picture: Picture) -> Bool { outbox.send(picture) }
+    public func send(_ picture: VideoFrame) -> Bool { outbox.send(picture) }
 
     /// The system refuses everything else: other files, other programs, the screen, the keyboard.
     /// Without this it could do whatever the owner allowed this app to do.

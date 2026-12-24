@@ -28,7 +28,7 @@ private final class FakeMachine: Machine {
 final class ControlTests: XCTestCase {
     private var machine = FakeMachine()
     private var sent: [Message] = []
-    private var pictures: [Picture] = []
+    private var pictures: [VideoFrame] = []
     private var time = 100.0
     private var control: Control!
 
@@ -57,7 +57,7 @@ final class ControlTests: XCTestCase {
     }
 
     func testNothingWorksWithoutASession() {
-        let picture = Picture(key: true, micros: 1, data: Data([1]))
+        let picture = VideoFrame(key: true, micros: 1, data: Data([1]))
         let everything: [Message] = [
             Message("input", input: Input(t: "text", s: "a")), Message("input", input: Input(t: "down", x: 0.1, y: 0.1)),
             Message("input", input: Input(t: "key", k: 36, down: true)), Message("input", input: Input(t: "erase", n: 3)),
@@ -80,7 +80,7 @@ final class ControlTests: XCTestCase {
         control.stop()
         XCTAssertEqual(control.state, .off)
         XCTAssertEqual(sent, [Message("access")])
-        control.picture(Picture(key: true, micros: 1, data: Data([1])))
+        control.picture(VideoFrame(key: true, micros: 1, data: Data([1])))
         XCTAssertTrue(pictures.isEmpty)
         control.settle()
         XCTAssertEqual(machine.take(), ["-0/8", "-55", "-left 0.5 0.5 x1", "end"], "lets go of keys and buttons")
@@ -133,7 +133,7 @@ final class ControlTests: XCTestCase {
 
     func testPicturesOnlyDuringTheSession() {
         openSession()
-        let picture = Picture(key: true, micros: 1, data: Data([1]))
+        let picture = VideoFrame(key: true, micros: 1, data: Data([1]))
         control.picture(picture)
         XCTAssertEqual(pictures, [picture])
         receive(Message("bitrate", kbps: 4000), Message("keyframe"), Message("bitrate"))
@@ -148,7 +148,7 @@ final class ControlTests: XCTestCase {
     func testADroppedPictureAsksForAWholeOne() {
         control = Control(machine: machine, now: { 0 }, send: { [unowned self] in sent.append($0) }, show: { _ in false })
         openSession()
-        control.picture(Picture(key: false, micros: 1, data: Data([1])))
+        control.picture(VideoFrame(key: false, micros: 1, data: Data([1])))
         XCTAssertEqual(machine.take(), ["key frame"])
     }
 

@@ -21,7 +21,7 @@ public final class ThisMac: Machine {
 
     /// show gets the pictures. stopped is called when the owner ends the capture with a button of
     /// the system.
-    public func connect(show: @escaping (Picture) -> Void, stopped: @escaping () -> Void) {
+    public func connect(show: @escaping (VideoFrame) -> Void, stopped: @escaping () -> Void) {
         screen.connect(show: show, stopped: stopped)
     }
 
