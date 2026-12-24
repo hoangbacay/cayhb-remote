@@ -139,6 +139,8 @@ func (s *Store) List() []Device {
 	return slices.Clone(s.list)
 }
 
+func (s *Store) Full() bool { return len(s.List()) >= maxDevices }
+
 func (s *Store) change(id string, edit func(list []Device, i int) []Device) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
