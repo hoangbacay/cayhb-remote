@@ -19,6 +19,8 @@ jobs:
         run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - name: Test the network part, also for races
         run: go vet ./... && go test -race ./...
+      - name: Look for known holes in the libraries
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Test the page
         run: node --test test/*.test.mjs
 
@@ -78,7 +80,7 @@ jobs:
 
   # Temporary: does it compile with the tools for macOS 13, which are older than those here?
   old-compiler:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - name: Get the code
