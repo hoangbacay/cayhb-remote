@@ -1,0 +1,258 @@
+// Package helper is the network part. The Mac app starts it and talks to it over pipes.
+package helper
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/hoangbacay/cayhb-remote/internal/device"
+	"github.com/hoangbacay/cayhb-remote/internal/gate"
+	"github.com/hoangbacay/cayhb-remote/internal/limit"
+	"github.com/hoangbacay/cayhb-remote/internal/link"
+	"github.com/hoangbacay/cayhb-remote/internal/page"
+	"github.com/hoangbacay/cayhb-remote/internal/passkey"
+	"github.com/hoangbacay/cayhb-remote/internal/stream"
+)
+
+type Config struct {
+	Dir      string       // where the remembered devices are kept
+	Origin   string       // address of the page, as the phone sees it
+	Listener net.Listener // on this Mac only
+	Log      io.Writer    // what happened, never what was typed, shown or used to sign in
+}
+
+type helper struct {
+	log   *log.Logger
+	store *device.Store
+	gate  *gate.Gate
+	out   *outbox
+	peer  atomic.Pointer[stream.Peer]
+
+	joining sync.Mutex // one connection is made at a time
+	session *gate.Session
+	order   *stream.Order
+	forget  func() bool // the session no longer has to close the last peer
+
+	mu              sync.Mutex
+	screen, pointer *link.Msg // last known, for a phone that connects later
+}
+
+// Run serves until the Mac app closes in.
+func Run(ctx context.Context, c Config, in io.Reader, out io.Writer) error {
+	if a, ok := c.Listener.Addr().(*net.TCPAddr); !ok || !a.IP.IsLoopback() {
+		return errors.New("helper: must listen on this Mac only")
+	}
+	origin, err := url.Parse(c.Origin)
+	if err != nil {
+		return err
+	}
+	store, err := device.Open(c.Dir)
+	if err != nil {
+		return err
+	}
+	h := &helper{log: log.New(c.Log, "", log.LstdFlags), store: store, out: newOutbox()}
+	site := passkey.Site{Origin: c.Origin, ID: origin.Hostname()}
+	h.gate = gate.New(site, store, h)
+	server := &http.Server{
+		Handler:           page.New(h.gate, site, h.connect, func(r *http.Request) string { return limit.Source(r.RemoteAddr) }),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      40 * time.Second, // longer than the page may wait for the owner
+		IdleTimeout:       time.Minute,
+		MaxHeaderBytes:    16 << 10,
+		ErrorLog:          log.New(io.Discard, "", 0), // names addresses
+	}
+
+	h.out.put(link.Msg{T: "ready"}, nil)
+	h.Devices()
+	h.log.Print("phần mạng đã chạy")
+	ended := make(chan error, 3)
+	go func() { ended <- server.Serve(c.Listener) }()
+	go func() { ended <- h.out.run(link.NewWriter(out)) }()
+	go func() { ended <- h.listen(link.NewReader(in)) }()
+	select {
+	case err = <-ended:
+	case err = <-h.out.stuck:
+	case <-ctx.Done():
+	}
+
+	h.gate.Access(false, 0)
+	h.drop()
+	server.Close()
+	h.out.close()
+	h.log.Print("phần mạng đã dừng")
+	return err
+}
+
+// listen obeys the Mac app. It returns nil when the app is gone.
+func (h *helper) listen(in *link.Reader) error {
+	for {
+		kind, body, err := in.Next()
+		if err == io.EOF {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if kind == link.KindVideo {
+			v, err := link.ParseVideo(body)
+			if err != nil {
+				return err
+			}
+			if p := h.peer.Load(); p != nil {
+				p.Video(v)
+			}
+			continue
+		}
+		m, err := link.ParseMsg(body)
+		if err != nil {
+			return err
+		}
+		if err := h.obey(m); err != nil {
+			return err
+		}
+	}
+}
+
+func (h *helper) obey(m link.Msg) error {
+	switch m.T {
+	case "access":
+		h.gate.Access(m.On, m.Round)
+		if m.On {
+			h.log.Print("bật truy cập từ xa")
+		} else {
+			h.log.Print("tắt truy cập từ xa")
+		}
+	case "pair-open":
+		code, seconds, err := h.gate.OpenPairing()
+		if err != nil {
+			h.out.put(link.Msg{T: "error", Error: word(err)}, nil)
+			return nil
+		}
+		h.log.Print("chủ máy mở thêm thiết bị")
+		h.out.put(link.Msg{T: "pair-code", Code: code, Seconds: seconds}, nil)
+	case "pair-close":
+		h.gate.ClosePairing()
+	case "pair-answer":
+		switch err := h.gate.Answer(m.ID, m.Digits, m.Allow, m.Keep); {
+		case errors.Is(err, gate.ErrWrong):
+			h.log.Print("số xác nhận sai")
+			h.out.put(link.Msg{T: "pair-wrong", ID: m.ID}, nil)
+		case err == nil && m.Allow:
+			h.log.Print("chủ máy cho phép thiết bị")
+		case err == nil:
+			h.log.Print("chủ máy từ chối thiết bị")
+		}
+	case "forget":
+		if h.gate.Forget(m.ID) == nil {
+			h.log.Print("chủ máy xóa một thiết bị")
+		}
+	case "screen", "pointer":
+		h.mu.Lock()
+		if m.T == "screen" {
+			h.screen = &m
+		} else {
+			h.pointer = &m
+		}
+		h.mu.Unlock()
+		if p := h.peer.Load(); p != nil {
+			p.Tell(m)
+		}
+	default:
+		return fmt.Errorf("helper: unknown message %q", m.T)
+	}
+	return nil
+}
+
+func word(err error) string {
+	switch {
+	case errors.Is(err, gate.ErrOff):
+		return "off"
+	case errors.Is(err, gate.ErrBusy):
+		return "busy"
+	case errors.Is(err, device.ErrFull):
+		return "full"
+	}
+	return "failed"
+}
+
+// connect replaces the phone's connection, for the first time or after it lost the network.
+func (h *helper) connect(s *gate.Session, offer string) (string, error) {
+	h.joining.Lock()
+	defer h.joining.Unlock()
+	h.drop()
+	if h.session != s {
+		h.session, h.order = s, &stream.Order{}
+	}
+	var detach func()
+	peer, answer, err := stream.Answer(offer, h.order, sink{h.out, s.Context()}, func(on bool) {
+		if on {
+			detach = s.Attach()
+			h.log.Print("iPhone đã nối")
+		} else {
+			detach()
+			h.log.Print("iPhone đã ngắt")
+		}
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+	h.peer.Store(peer)
+	h.forget = context.AfterFunc(s.Context(), peer.Close)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, m := range []*link.Msg{h.screen, h.pointer} {
+		if m != nil {
+			peer.Tell(m)
+		}
+	}
+	return answer, nil
+}
+
+// drop closes the last connection, if it is still there.
+func (h *helper) drop() {
+	if old := h.peer.Swap(nil); old != nil {
+		old.Close()
+		h.forget()
+	}
+}
+
+// sink passes on what a phone does, as long as its session lasts.
+type sink struct {
+	out     *outbox
+	session context.Context
+}
+
+func (s sink) Input(in link.Input) { s.out.put(link.Msg{T: "input", Input: &in}, s.session) }
+func (s sink) KeyFrame()           { s.out.put(link.Msg{T: "keyframe"}, s.session) }
+func (s sink) Bitrate(kbps int)    { s.out.put(link.Msg{T: "bitrate", Kbps: kbps}, s.session) }
+
+// The gate calls these with its lock held.
+
+func (h *helper) Ask(id, name string) { h.out.put(link.Msg{T: "pair-ask", ID: id, Name: name}, nil) }
+func (h *helper) Close(id string)     { h.out.put(link.Msg{T: "pair-done", ID: id}, nil) }
+
+func (h *helper) Session(round uint64, on bool, name string) {
+	h.out.put(link.Msg{T: "session", Round: round, On: on, Name: name}, nil)
+	if on {
+		h.log.Print("bắt đầu phiên điều khiển")
+	} else {
+		h.log.Print("kết thúc phiên điều khiển")
+	}
+}
+
+func (h *helper) Devices() {
+	var list []link.Device
+	for _, d := range h.store.List() {
+		list = append(list, link.Device{ID: d.ID, Name: d.Name, Added: d.Added.Unix(), Seen: d.Seen.Unix()})
+	}
+	h.out.put(link.Msg{T: "devices", Devices: list}, nil)
+}

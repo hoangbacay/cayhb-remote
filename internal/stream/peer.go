@@ -21,6 +21,7 @@ import (
 const (
 	maxPayload = 1160 // bytes, fits the 1280 of a VPN with all headers
 	maxQueue   = 4096 // packets waiting to leave
+	maxEarly   = 16   // messages waiting for the page
 
 	keyFrameGap = 250 * time.Millisecond // between two requests for a key frame
 	fasterGap   = 500 * time.Millisecond // between two increases of the bitrate
@@ -56,6 +57,8 @@ type Peer struct {
 	// Everything the Mac is told goes out under this lock, so nothing follows a Close.
 	mu         sync.Mutex
 	keys, move *webrtc.DataChannel
+	early      []string // messages for a page that is not there yet
+	greeted    bool
 	connected  bool
 	closed     bool
 	touched    bool // the Mac got an action since the last reset
@@ -211,12 +214,13 @@ func (p *Peer) set(connected bool) {
 	}
 	p.connected = connected
 	p.state(connected)
+	p.told, p.toldAt = 0, time.Now()
 	if connected {
-		p.told, p.toldAt = p.rate.bps()/1000, time.Now()
-		p.sink.Bitrate(p.told)
-		p.needKey = true
-		p.askKeyFrame()
+		p.told = p.rate.bps() / 1000
 	}
+	p.sink.Bitrate(p.told)
+	p.needKey = true
+	p.askKeyFrame()
 }
 
 func (p *Peer) channel(ch *webrtc.DataChannel) {
@@ -225,6 +229,7 @@ func (p *Peer) channel(ch *webrtc.DataChannel) {
 	switch {
 	case ch.Label() == "keys" && p.keys == nil:
 		p.keys = ch
+		ch.OnOpen(p.greet)
 		ch.OnMessage(func(m webrtc.DataChannelMessage) { p.act(m.Data) })
 		ch.OnClose(p.Close) // the page was closed
 	case ch.Label() == "move" && p.move == nil:
@@ -271,14 +276,29 @@ func (p *Peer) point(body []byte) {
 	p.order.Move(in.Q, func() { p.touched = true; p.sink.Input(in) })
 }
 
-// Tell sends a message to the page. It is lost if the page is not there.
+// Tell sends a message to the page, as soon as the page is there.
 func (p *Peer) Tell(message any) {
-	p.mu.Lock()
-	ch := p.keys
-	p.mu.Unlock()
-	if body, err := json.Marshal(message); err == nil && ch != nil {
-		ch.SendText(string(body))
+	body, err := json.Marshal(message)
+	if err != nil {
+		return
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case p.greeted:
+		p.keys.SendText(string(body))
+	case len(p.early) < maxEarly:
+		p.early = append(p.early, string(body))
+	}
+}
+
+func (p *Peer) greet() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, body := range p.early {
+		p.keys.SendText(body)
+	}
+	p.early, p.greeted = nil, true
 }
 
 // Video sends one picture. What cannot be sent is dropped and replaced by a key frame.
