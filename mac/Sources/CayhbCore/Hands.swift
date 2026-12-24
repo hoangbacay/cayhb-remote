@@ -7,6 +7,8 @@ public struct Flags: OptionSet, Equatable {
     public static let control = Flags(rawValue: 2)
     public static let option = Flags(rawValue: 4)
     public static let command = Flags(rawValue: 8)
+    /// What a keyboard adds to its arrows by itself. Shortcuts such as control + arrow need it.
+    static let arrow = Flags(rawValue: 16 | 64)
 }
 
 public enum Button { case left, right }
@@ -33,6 +35,7 @@ public protocol Machine: AnyObject {
 /// Asks the lock before every single one.
 final class Hands {
     private static let delete: UInt16 = 51
+    private static let arrows: ClosedRange<UInt16> = 123...126
     private static let modifiers: [(flag: Flags, code: UInt16)] = [(.shift, 56), (.control, 59), (.option, 58), (.command, 55)]
     private static let clickTime = 0.5
     private static let clickDistance = 0.005 // of the screen
@@ -92,7 +95,7 @@ final class Hands {
 
     /// Lets go of everything. This may also happen when the lock is closed already.
     func letGo() {
-        for code in keys.reversed() { machine.key(code, down: false, flags: flags) }
+        for code in keys.reversed() { machine.key(code, down: false, flags: marked(code)) }
         keys = []
         lift()
         if let held = button { machine.button(held, down: false, x: x, y: y, clicks: clicks, flags: []) }
@@ -124,11 +127,13 @@ final class Hands {
             guard lock.act({ machine.key(m.code, down: true, flags: more) }) else { return }
             flags = more
         }
-        if lock.act({ machine.key(code, down: true, flags: flags) }), !keys.contains(code) { keys.append(code) }
+        if lock.act({ machine.key(code, down: true, flags: marked(code)) }), !keys.contains(code) { keys.append(code) }
     }
 
+    private func marked(_ code: UInt16) -> Flags { Self.arrows.contains(code) ? flags.union(.arrow) : flags }
+
     private func release(_ code: UInt16) {
-        guard let i = keys.firstIndex(of: code), lock.act({ machine.key(code, down: false, flags: flags) }) else { return }
+        guard let i = keys.firstIndex(of: code), lock.act({ machine.key(code, down: false, flags: marked(code)) }) else { return }
         keys.remove(at: i)
         if keys.isEmpty { lift() }
     }

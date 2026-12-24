@@ -133,16 +133,19 @@ after(async () => {
 })
 
 test('tắt sẵn, bật và thêm thiết bị từ menu, sai số thì chưa vào được', async () => {
-  await safari.sees('MacBook đang tắt truy cập từ xa')
-  hand('menu', app.pid, 'Bật điều khiển từ xa')
-  await safari.sees('Thiết bị này chưa được phép')
-  hand('menu', app.pid, 'Thêm thiết bị…')
-  const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
-  shot('ma')
-  await safari.run(code => {
+  const enter = code => safari.run(code => {
     document.getElementById('code').value = code
     document.getElementById('stranger').requestSubmit()
   }, code)
+  // A stranger does not learn whether access is on.
+  await safari.sees('Thiết bị này chưa được phép')
+  await enter('1234567890')
+  await until('the refusal', () => safari.run(() => document.getElementById('notice').textContent.startsWith('Mã không đúng')))
+  hand('menu', app.pid, 'Bật điều khiển từ xa')
+  hand('menu', app.pid, 'Thêm thiết bị…')
+  const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
+  shot('ma')
+  await enter(code)
   await safari.sees('Gõ 6 số này trên MacBook')
   const digits = (await safari.run(() => document.getElementById('digits').textContent)).replace(' ', '')
   await until('the question', () => hand('texts', app.pid).includes('“iPhone” muốn điều khiển máy này'))
@@ -214,6 +217,8 @@ test('từ xa không giấu được dải đỏ', async () => {
       await safari.act({ t: 'move', ...at(i / 10) }, true)
       await pause(20)
     }
+    await pause(300)
+    bar() // also while it is still held
     await safari.act({ t: 'up', ...at(1) })
     await pause(500)
     return bar()
@@ -278,7 +283,7 @@ test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
   await until('empty', () => field.text !== sentences.join(' '))
   hand('press', app.pid, 'Dừng')
   await until('Safari is out', () => safari.run(() => document.getElementById('control').hidden))
-  await safari.sees('MacBook đang tắt truy cập từ xa')
+  await safari.sees('Thiết bị này chưa được phép') // it was let in once
   assert.doesNotMatch(hand('texts', app.pid), /đang điều khiển/)
   const before = field.text
   await safari.run(() => {
