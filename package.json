@@ -1,0 +1,19 @@
+{
+  "name": "cayhb-remote",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "license": "MIT",
+  "author": "hoangbacay",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "swiftc -swift-version 5 -O Host.swift -o host",
+    "start": "node server.js",
+    "test": "node --check client.js && node --test test.js"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

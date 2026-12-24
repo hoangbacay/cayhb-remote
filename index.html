@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cayhb Remote</title><link rel="stylesheet" href="/style.css">
+<main>
+<header><strong>Cayhb Remote</strong><span id="status" role="status">Chưa kết nối</span><button id="end" hidden>Ngắt</button></header>
+<section id="gate">
+<small>MAC • TRUY CẬP RIÊNG</small>
+<h1>Kết nối với Mac</h1>
+<p id="hint">Nhập mã 10 chữ số hiện trên máy Mac. Đối chiếu số xác nhận trước khi cấp quyền.</p>
+<form id="login"><input id="secret" type="password" inputmode="numeric" autocomplete="off" placeholder="Mã một lần" required maxlength="128">
+<button id="submit">Xin quyền truy cập</button></form>
+<button id="switch" hidden>Dùng mã một lần</button>
+</section>
+<section id="desk" hidden>
+<canvas tabindex="0" id="view"></canvas>
+<nav id="tools"><button id="typing">Gõ tiếng Việt</button><button id="right">Chuột phải</button>
+<button data-k="53">Esc</button><button data-k="48">Tab</button><button data-k="51">⌫</button><button data-k="36">Enter</button>
+<button data-k="0" data-f="8">⌘A</button><button data-k="8" data-f="8">⌘C</button><button data-k="9" data-f="8">⌘V</button>
+<button data-k="123">←</button><button data-k="126">↑</button><button data-k="125">↓</button><button data-k="124">→</button></nav>
+<form id="compose" hidden><input id="draft" placeholder="Gõ xong rồi gửi" autocomplete="off" maxlength="512"><button>Gửi chữ</button></form>
+</section></main><script type="module" src="/client.js"></script></html>
