@@ -1,0 +1,142 @@
+import Foundation
+
+public struct Flags: OptionSet, Equatable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let shift = Flags(rawValue: 1)
+    public static let control = Flags(rawValue: 2)
+    public static let option = Flags(rawValue: 4)
+    public static let command = Flags(rawValue: 8)
+}
+
+public enum Button { case left, right }
+
+/// The parts that touch the real Mac.
+public protocol Machine: AnyObject {
+    /// A phone takes control: capture the screen, stay awake, use a plain keyboard layout.
+    func begin()
+    /// The phone is gone: undo all of that.
+    func end()
+
+    func key(_ code: UInt16, down: Bool, flags: Flags)
+    func type(_ units: [UInt16])
+    func move(x: Double, y: Double, holding: Button?)
+    func button(_ button: Button, down: Bool, x: Double, y: Double, clicks: Int, flags: Flags)
+    func scroll(x: Double, y: Double)
+
+    /// 0 means: no pictures until another number comes.
+    func encode(kbps: Int)
+    func keyFrame()
+}
+
+/// Turns the phone's actions into keystrokes and clicks, and remembers what is held down.
+/// Asks the lock before every single one.
+final class Hands {
+    private static let delete: UInt16 = 51
+    private static let modifiers: [(flag: Flags, code: UInt16)] = [(.shift, 56), (.control, 59), (.option, 58), (.command, 55)]
+    private static let clickTime = 0.5
+    private static let clickDistance = 0.005 // of the screen
+
+    private let machine: Machine
+    private let lock: Lock
+    private let now: () -> Double
+
+    private var keys: [UInt16] = []
+    private var flags: Flags = []
+    private var button: Button?
+    private var x = -1.0, y = -1.0 // unknown
+    private var clicks = 0
+    private var clicked = (time: -Double.infinity, x: 0.0, y: 0.0)
+
+    init(machine: Machine, lock: Lock, now: @escaping () -> Double) {
+        (self.machine, self.lock, self.now) = (machine, lock, now)
+    }
+
+    func act(_ input: Input) {
+        guard input.valid else { return }
+        switch input.t {
+        case "move":
+            move(input.x, input.y)
+        case "down" where button == nil:
+            reach(input.x, input.y)
+            press(input.b == 1 ? .right : .left, Flags(rawValue: input.f))
+        case "up":
+            guard let held = button else { return }
+            reach(input.x, input.y)
+            if lock.act({ machine.button(held, down: false, x: x, y: y, clicks: clicks, flags: Flags(rawValue: input.f)) }) { button = nil }
+        case "wheel":
+            lock.act { machine.scroll(x: input.x, y: input.y) }
+        case "key" where input.down:
+            hold(UInt16(input.k), Flags(rawValue: input.f))
+        case "key":
+            release(UInt16(input.k))
+        case "text":
+            for units in keystrokes(input.s) {
+                guard lock.act({ machine.type(units) }) else { return }
+            }
+        case "erase":
+            // An inline suggestion would swallow the first Delete. The empty character makes it go away.
+            guard lock.act({ machine.type([0x202F]) }) else { return }
+            for _ in 0...input.n {
+                guard lock.act({
+                    machine.key(Self.delete, down: true, flags: [])
+                    machine.key(Self.delete, down: false, flags: [])
+                }) else { return }
+            }
+        case "reset":
+            letGo()
+        default:
+            break
+        }
+    }
+
+    /// Lets go of everything. This may also happen when the lock is closed already.
+    func letGo() {
+        for code in keys.reversed() { machine.key(code, down: false, flags: flags) }
+        keys = []
+        lift()
+        if let held = button { machine.button(held, down: false, x: x, y: y, clicks: clicks, flags: []) }
+        button = nil
+    }
+
+    private func move(_ x: Double, _ y: Double) {
+        if lock.act({ machine.move(x: x, y: y, holding: button) }) { (self.x, self.y) = (x, y) }
+    }
+
+    /// Apps want to see the pointer arrive before it clicks.
+    private func reach(_ x: Double, _ y: Double) {
+        if (x, y) != (self.x, self.y) { move(x, y) }
+    }
+
+    private func press(_ button: Button, _ flags: Flags) {
+        let time = now()
+        let again = time - clicked.time < Self.clickTime
+            && abs(x - clicked.x) < Self.clickDistance && abs(y - clicked.y) < Self.clickDistance
+        clicks = again ? clicks + 1 : 1
+        clicked = (time, x, y)
+        if lock.act({ machine.button(button, down: true, x: x, y: y, clicks: clicks, flags: flags) }) { self.button = button }
+    }
+
+    private func hold(_ code: UInt16, _ wanted: Flags) {
+        // The app switcher and others watch the modifier keys themselves.
+        for m in Self.modifiers where wanted.contains(m.flag) && !flags.contains(m.flag) {
+            let more = flags.union(m.flag)
+            guard lock.act({ machine.key(m.code, down: true, flags: more) }) else { return }
+            flags = more
+        }
+        if lock.act({ machine.key(code, down: true, flags: flags) }), !keys.contains(code) { keys.append(code) }
+    }
+
+    private func release(_ code: UInt16) {
+        guard let i = keys.firstIndex(of: code), lock.act({ machine.key(code, down: false, flags: flags) }) else { return }
+        keys.remove(at: i)
+        if keys.isEmpty { lift() }
+    }
+
+    private func lift() {
+        for m in Self.modifiers.reversed() where flags.contains(m.flag) {
+            flags.remove(m.flag)
+            machine.key(m.code, down: false, flags: flags)
+        }
+    }
+}

@@ -1,0 +1,288 @@
+import Foundation
+import XCTest
+@testable import CayhbCore
+
+/// Stands for the parts that touch the real Mac and notes what they were told.
+private final class FakeMachine: Machine {
+    private let lock = NSLock()
+    private var notes: [String] = []
+    var onType: (() -> Void)?
+
+    private func note(_ s: String) { lock.lock(); notes.append(s); lock.unlock() }
+    /// Everything since the last call.
+    func take() -> [String] { lock.lock(); defer { notes = []; lock.unlock() }; return notes }
+
+    func begin() { note("begin") }
+    func end() { note("end") }
+    func key(_ code: UInt16, down: Bool, flags: Flags) { note("\(down ? "+" : "-")\(code)\(flags.isEmpty ? "" : "/\(flags.rawValue)")") }
+    func type(_ units: [UInt16]) { note("'\(String(decoding: units, as: UTF16.self))'"); onType?() }
+    func move(x: Double, y: Double, holding: Button?) { note("move \(x) \(y)\(holding.map { " \($0)" } ?? "")") }
+    func button(_ button: Button, down: Bool, x: Double, y: Double, clicks: Int, flags: Flags) {
+        note("\(down ? "+" : "-")\(button) \(x) \(y) x\(clicks)\(flags.isEmpty ? "" : "/\(flags.rawValue)")")
+    }
+    func scroll(x: Double, y: Double) { note("scroll \(x) \(y)") }
+    func encode(kbps: Int) { note("\(kbps) kbps") }
+    func keyFrame() { note("key frame") }
+}
+
+final class ControlTests: XCTestCase {
+    private var machine = FakeMachine()
+    private var sent: [Message] = []
+    private var pictures: [Picture] = []
+    private var time = 100.0
+    private var control: Control!
+
+    override func setUp() {
+        machine = FakeMachine()
+        sent = []
+        pictures = []
+        control = Control(machine: machine, now: { [unowned self] in time }, send: { [unowned self] in sent.append($0) }, show: { [unowned self] in pictures.append($0); return true })
+    }
+
+    private func receive(_ messages: Message...) {
+        for m in messages { control.receive(m) }
+        control.settle()
+    }
+    private func input(_ inputs: Input...) {
+        for i in inputs { control.receive(Message("input", input: i)) }
+        control.settle()
+    }
+    /// Turns access on and lets a phone in.
+    private func openSession() {
+        control.turnOn()
+        receive(Message("session", on: true, round: sent.last!.round!, name: "iPhone"))
+        XCTAssertEqual(control.state, .controlled(by: "iPhone"))
+        XCTAssertEqual(machine.take(), ["begin"])
+        sent = []
+    }
+
+    func testNothingWorksWithoutASession() {
+        let picture = Picture(key: true, micros: 1, data: Data([1]))
+        let everything: [Message] = [
+            Message("input", input: Input(t: "text", s: "a")), Message("input", input: Input(t: "down", x: 0.1, y: 0.1)),
+            Message("input", input: Input(t: "key", k: 36, down: true)), Message("input", input: Input(t: "erase", n: 3)),
+            Message("bitrate", kbps: 4000), Message("keyframe"),
+        ]
+        for prepare in [{}, { self.control.turnOn() }, { self.receive(Message("session", on: true, round: 99, name: "x")) }] {
+            prepare()
+            for m in everything { receive(m) }
+            control.picture(picture)
+            XCTAssertEqual(machine.take(), [])
+            XCTAssertTrue(pictures.isEmpty)
+        }
+        XCTAssertEqual(control.state, .waiting)
+    }
+
+    func testStopEndsEverythingAtOnce() {
+        openSession()
+        input(Input(t: "key", k: 0, f: 8, down: true), Input(t: "down", x: 0.5, y: 0.5))
+        _ = machine.take()
+        control.stop()
+        XCTAssertEqual(control.state, .off)
+        XCTAssertEqual(sent, [Message("access")])
+        control.picture(Picture(key: true, micros: 1, data: Data([1])))
+        XCTAssertTrue(pictures.isEmpty)
+        control.settle()
+        XCTAssertEqual(machine.take(), ["-0/8", "-55", "-left 0.5 0.5 x1", "end"], "lets go of keys and buttons")
+        input(Input(t: "text", s: "a"), Input(t: "reset"))
+        receive(Message("session", round: 1), Message("session", on: true, round: 1, name: "iPhone"))
+        XCTAssertEqual(machine.take(), [])
+        XCTAssertEqual(control.state, .off)
+    }
+
+    func testStopInTheMiddleOfALongText() {
+        openSession()
+        var count = 0
+        machine.onType = { [unowned self] in
+            count += 1
+            if count == 3 { DispatchQueue.global().async { self.control.stop() } }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        input(Input(t: "text", s: String(repeating: "a", count: 500)))
+        let typed = machine.take().filter { $0 == "'a'" }.count
+        XCTAssertTrue((3...10).contains(typed), "\(typed) letters typed")
+        control.settle()
+        XCTAssertEqual(control.state, .off)
+    }
+
+    func testSlowingDownDoesNotWaitForALongText() {
+        openSession()
+        machine.onType = { Thread.sleep(forTimeInterval: 0.01) }
+        control.receive(Message("input", input: Input(t: "text", s: String(repeating: "a", count: 100))))
+        control.receive(Message("bitrate", kbps: 300))
+        control.receive(Message("session", round: 1))
+        Thread.sleep(forTimeInterval: 0.2)
+        let early = machine.take()
+        XCTAssertTrue(early.contains("300 kbps"))
+        XCTAssertFalse(early.contains("end"), "the phone said goodbye after the text, so the text comes first")
+        control.settle()
+        let late = machine.take()
+        XCTAssertEqual((early + late).filter { $0 == "'a'" }.count, 100)
+        XCTAssertEqual(late.last, "end")
+    }
+
+    func testPicturesOnlyDuringTheSession() {
+        openSession()
+        let picture = Picture(key: true, micros: 1, data: Data([1]))
+        control.picture(picture)
+        XCTAssertEqual(pictures, [picture])
+        receive(Message("bitrate", kbps: 4000), Message("keyframe"), Message("bitrate"))
+        XCTAssertEqual(machine.take(), ["4000 kbps", "key frame", "0 kbps"])
+        receive(Message("session", round: 1))
+        XCTAssertEqual(machine.take(), ["end"])
+        control.picture(picture)
+        XCTAssertEqual(pictures.count, 1)
+        XCTAssertEqual(control.state, .waiting)
+    }
+
+    func testADroppedPictureAsksForAWholeOne() {
+        control = Control(machine: machine, now: { 0 }, send: { [unowned self] in sent.append($0) }, show: { _ in false })
+        openSession()
+        control.picture(Picture(key: false, micros: 1, data: Data([1])))
+        XCTAssertEqual(machine.take(), ["key frame"])
+    }
+
+    func testTextAndErasing() {
+        openSession()
+        input(Input(t: "text", s: "Việt "))
+        XCTAssertEqual(machine.take(), ["'V'", "'i'", "'ệ'", "'t'", "' '"])
+        // The empty character first makes an inline suggestion go away, which would take the first Delete.
+        input(Input(t: "erase", n: 2))
+        XCTAssertEqual(machine.take(), ["'\u{202f}'", "+51", "-51", "+51", "-51", "+51", "-51"])
+    }
+
+    func testShortcutsHoldTheRealModifierKeys() {
+        openSession()
+        input(Input(t: "key", k: 48, f: 8, down: true), Input(t: "key", k: 48, f: 8))
+        XCTAssertEqual(machine.take(), ["+55/8", "+48/8", "-48/8", "-55"])
+        input(Input(t: "key", k: 123, f: 5, down: true), Input(t: "key", k: 123, f: 5))
+        XCTAssertEqual(machine.take(), ["+56/1", "+58/5", "+123/5", "-123/5", "-58/1", "-56"])
+        input(Input(t: "key", k: 36, down: true), Input(t: "key", k: 36))
+        XCTAssertEqual(machine.take(), ["+36", "-36"])
+    }
+
+    func testPointer() {
+        openSession()
+        input(Input(t: "move", x: 0.1, y: 0.2))
+        XCTAssertEqual(machine.take(), ["move 0.1 0.2"])
+        input(Input(t: "down", x: 0.1, y: 0.2), Input(t: "move", x: 0.3, y: 0.2), Input(t: "up", x: 0.4, y: 0.2))
+        XCTAssertEqual(machine.take(), ["+left 0.1 0.2 x1", "move 0.3 0.2 left", "move 0.4 0.2 left", "-left 0.4 0.2 x1"])
+        input(Input(t: "down", x: 0.5, y: 0.5, b: 1, f: 8), Input(t: "up", x: 0.5, y: 0.5, b: 1, f: 8))
+        XCTAssertEqual(machine.take(), ["move 0.5 0.5", "+right 0.5 0.5 x1/8", "-right 0.5 0.5 x1/8"], "the pointer arrives before the click")
+        input(Input(t: "up", x: 0.5, y: 0.5), Input(t: "wheel", x: 1, y: -20))
+        XCTAssertEqual(machine.take(), ["scroll 1.0 -20.0"], "no button was held")
+    }
+
+    func testDoubleClick() {
+        openSession()
+        let click = [Input(t: "down", x: 0.5, y: 0.5), Input(t: "up", x: 0.5, y: 0.5)]
+        func clicks(after seconds: Double, at x: Double = 0.5) -> [String] {
+            time += seconds
+            for var i in click { i.x = x; input(i) }
+            return machine.take().filter { $0.hasPrefix("+") }
+        }
+        XCTAssertEqual(clicks(after: 1), ["+left 0.5 0.5 x1"])
+        XCTAssertEqual(clicks(after: 0.2), ["+left 0.5 0.5 x2"])
+        XCTAssertEqual(clicks(after: 0.2), ["+left 0.5 0.5 x3"])
+        XCTAssertEqual(clicks(after: 0.8), ["+left 0.5 0.5 x1"], "too late")
+        XCTAssertEqual(clicks(after: 0.2, at: 0.6), ["+left 0.6 0.5 x1"], "too far")
+    }
+
+    func testResetLetsGo() {
+        openSession()
+        input(Input(t: "key", k: 0, f: 1, down: true), Input(t: "down", x: 0.5, y: 0.5, b: 1), Input(t: "reset"))
+        XCTAssertEqual(machine.take(), ["+56/1", "+0/1", "move 0.5 0.5", "+right 0.5 0.5 x1", "-0/1", "-56", "-right 0.5 0.5 x1"])
+        input(Input(t: "reset"))
+        XCTAssertEqual(machine.take(), [])
+    }
+
+    func testInvalidInputIsIgnored() {
+        openSession()
+        input(Input(t: "text", s: "a\u{1b}[A"), Input(t: "key", k: 300, down: true), Input(t: "move", x: 7), Input(t: "run", s: "rm"))
+        XCTAssertEqual(machine.take(), [])
+    }
+
+    func testTheSamePhoneComesBack() {
+        openSession()
+        receive(Message("session", round: 1), Message("session", on: true, round: 1, name: "iPhone"))
+        XCTAssertEqual(machine.take(), ["end", "begin"])
+        receive(Message("session", on: true, round: 1, name: "iPad"))
+        XCTAssertEqual(machine.take(), ["end", "begin"], "a new one replaces the old one")
+        XCTAssertEqual(control.state, .controlled(by: "iPad"))
+    }
+
+    func testAddingADevice() {
+        control.addDevice()
+        XCTAssertEqual(control.pairing, .none, "access is off")
+        control.turnOn()
+        control.addDevice()
+        XCTAssertEqual(sent.last, Message("pair-open"))
+        receive(Message("pair-code", code: "0123456789", seconds: 120))
+        XCTAssertEqual(control.pairing, .code("0123456789", until: 220))
+        receive(Message("pair-ask", id: "q1", name: "iPhone"))
+        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: false))
+        control.answer(digits: "000000", keep: true)
+        XCTAssertEqual(sent.last, Message("pair-answer", id: "q1", digits: "000000", allow: true, keep: true))
+        receive(Message("pair-wrong", id: "q0"))
+        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: false), "about an older question")
+        receive(Message("pair-wrong", id: "q1"))
+        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: true))
+        receive(Message("pair-done", id: "q0"))
+        XCTAssertNotEqual(control.pairing, .none)
+        control.refuse()
+        XCTAssertEqual(sent.last, Message("pair-answer", id: "q1"))
+        XCTAssertEqual(control.pairing, .none)
+    }
+
+    func testClosingTheWindowTakesTheCodeBack() {
+        control.turnOn()
+        control.addDevice()
+        receive(Message("pair-code", code: "0123456789", seconds: 120))
+        control.refuse()
+        XCTAssertEqual(sent.last, Message("pair-close"))
+        XCTAssertEqual(control.pairing, .none)
+        control.addDevice()
+        receive(Message("error", error: "full"))
+        XCTAssertEqual(control.pairing, .failed("full"))
+    }
+
+    func testNobodyIsAddedDuringASession() {
+        control.turnOn()
+        control.addDevice()
+        receive(Message("pair-ask", id: "q1", name: "iPhone"))
+        receive(Message("session", on: true, round: 1, name: "iPhone"))
+        XCTAssertEqual(control.pairing, .none, "the question is gone before the remote hands work")
+        sent = []
+        control.addDevice()
+        control.answer(digits: "123456", keep: true)
+        XCTAssertEqual(sent, [])
+        receive(Message("pair-code", code: "0123456789", seconds: 120), Message("pair-ask", id: "q2", name: "x"))
+        XCTAssertEqual(control.pairing, .none)
+        XCTAssertEqual(sent, [Message("pair-close"), Message("pair-answer", id: "q2")])
+    }
+
+    func testRememberedDevices() {
+        let phone = Device(id: "d1", name: "iPhone", added: 1, seen: 2)
+        receive(Message("devices", devices: [phone]))
+        XCTAssertEqual(control.devices, [phone])
+        control.forget("d1")
+        XCTAssertEqual(sent.last, Message("forget", id: "d1"))
+        receive(Message("devices"))
+        XCTAssertEqual(control.devices, [])
+    }
+
+    func testRemoteHandsCannotForgetDevices() {
+        openSession()
+        control.forget("d1")
+        XCTAssertEqual(sent, [])
+    }
+
+    func testTheNetworkPartIsGone() {
+        openSession()
+        control.lost()
+        control.settle()
+        XCTAssertEqual(machine.take(), ["end"])
+        XCTAssertEqual(control.state, .off)
+        XCTAssertEqual(sent, [], "nobody to tell")
+    }
+}
