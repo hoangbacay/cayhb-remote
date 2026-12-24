@@ -21,10 +21,11 @@ export function film(png, frames = 60) {
 }
 
 export class Mac {
-  static build() {
+  static build(origin) {
     Mac.dir = mkdtempSync(join(tmpdir(), 'cayhb-'))
     Mac.program = join(Mac.dir, 'helper')
-    execFileSync('go', ['build', '-o', Mac.program, './cmd/cayhb-helper'], { cwd: root, stdio: 'inherit' })
+    const flags = origin ? ['-ldflags', `-X main.origin=${origin}`] : []
+    execFileSync('go', ['build', ...flags, '-o', Mac.program, './cmd/cayhb-helper'], { cwd: root, stdio: 'inherit' })
   }
 
   static clean() {

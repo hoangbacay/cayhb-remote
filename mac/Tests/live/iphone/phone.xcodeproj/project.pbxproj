@@ -1,0 +1,111 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		CA0000000000000000000001 = {
+			isa = PBXProject;
+			buildConfigurationList = CA0000000000000000000002;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = CA0000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CA0000000000000000000004,
+			);
+		};
+		CA0000000000000000000002 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA0000000000000000000005,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CA0000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				CA0000000000000000000006,
+				CA0000000000000000000007,
+			);
+			sourceTree = "<group>";
+		};
+		CA0000000000000000000004 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CA0000000000000000000008;
+			buildPhases = (
+				CA0000000000000000000009,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Phone;
+			productName = Phone;
+			productReference = CA0000000000000000000007;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		CA0000000000000000000005 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		CA0000000000000000000006 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Phone.swift;
+			sourceTree = "<group>";
+		};
+		CA0000000000000000000007 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = Phone.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CA0000000000000000000008 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CA000000000000000000000A,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CA0000000000000000000009 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA000000000000000000000B,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA000000000000000000000A = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "cayhb-remote.phone";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		CA000000000000000000000B = {
+			isa = PBXBuildFile;
+			fileRef = CA0000000000000000000006;
+		};
+	};
+	rootObject = CA0000000000000000000001;
+}

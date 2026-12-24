@@ -1,72 +1,83 @@
-// Vietnamese on the keyboard of a pretend iPhone, in its Safari. The network part is the real one, the
-// Mac behind it is the stand-in of the other stories. It takes over the pointer, so it runs only on
-// GitHub's Macs.
-import test, { after, before } from 'node:test'
-import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+// Fingers on a pretend iPhone: its real Safari and its real Vietnamese keyboard. The network part is
+// the real one, the Mac behind it is the stand-in of the other stories.
+import { execFileSync, spawn } from 'node:child_process'
+import { request } from 'node:http'
+import { createServer as createSecure } from 'node:https'
+import { createServer } from 'node:net'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { Mac } from '../../../test/mac.mjs'
-import { begin, end, hand, iphone, pause, Safari, sentences, shot, until } from './tools.mjs'
+import { iphone, root } from './tools.mjs'
 
-const TONES = { '\u0301': 's', '\u0300': 'f', '\u0309': 'r', '\u0303': 'x', '\u0323': 'j' }
+const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8' })
+const inside = (...args) => simctl('spawn', iphone, ...args)
 
-// The keys for a word in Telex: the marks of a letter right after it, the tone at the end.
-function telex(word) {
-  const keys = []
-  let tone = []
-  for (const letter of word) {
-    if (letter === 'đ' || letter === 'Đ') {
-      keys.push(letter === 'đ' ? 'd' : 'D', 'd')
-      continue
-    }
-    const [plain, ...marks] = letter.normalize('NFD')
-    keys.push(plain)
-    for (const mark of marks) {
-      if (mark === '\u0302') keys.push(plain.toLowerCase())
-      else if (mark in TONES) tone = [TONES[mark]]
-      else keys.push('w')
-    }
-  }
-  return [...keys, ...tone]
-}
+Mac.build('https://localhost:8443')
+const mac = await new Mac().start()
 
-let mac
-const safari = new Safari()
+// Safari keeps the cookie of a remembered phone only behind TLS, so there is some in front of the page.
+const go = execFileSync('go', ['env', 'GOROOT'], { encoding: 'utf8' }).trim()
+execFileSync('go', ['run', join(go, 'src/crypto/tls/generate_cert.go'), '--host', 'localhost', '--ca', '--duration', '24h'], { cwd: Mac.dir })
+simctl('keychain', iphone, 'add-root-cert', join(Mac.dir, 'cert.pem'))
+const [key, cert] = ['key.pem', 'cert.pem'].map(name => readFileSync(join(Mac.dir, name)))
+const front = createSecure({ key, cert }, (from, to) => {
+  const { method, url: path, headers } = from
+  from.pipe(request({ host: '127.0.0.1', port: 8787, method, path, headers }, reply => {
+    to.writeHead(reply.statusCode, reply.headers)
+    reply.pipe(to)
+  }).on('error', () => to.destroy()))
+}).listen(8443, '127.0.0.1')
 
-before(async () => {
-  begin()
-  Mac.build()
-  mac = await new Mac().start()
-  await safari.open()
-  mac.send({ t: 'pair-open' })
-  await safari.enter((await mac.expect('pair-code')).code)
+async function answer(digits, keep) {
   const { id } = await mac.expect('pair-ask')
-  mac.send({ t: 'pair-answer', id, digits: await safari.digits(), allow: true })
-  await safari.controls()
-})
-
-after(async () => {
-  await safari.close()
-  await mac?.quit()
-  Mac.clean()
-  end()
-})
-
-test('TEMP bàn phím tiếng Việt của iPhone', async () => {
-  const simulator = execFileSync('pgrep', ['-x', 'Simulator'], { encoding: 'utf8' }).trim()
-  await safari.click('text')
-  await pause(3000)
-  shot('ban-phim')
-  console.log(hand('tree', simulator))
-  const field = () => safari.run(() => document.getElementById('text').value)
-  for (const key of [...telex('tiếng'), ' ', ...telex('Việt'), ' ']) {
+  mac.send({ t: 'pair-answer', id, digits: digits.replace(' ', ''), allow: true, keep })
+}
+function shot(name) {
+  const file = join(Mac.dir, `${name}.jpg`)
+  simctl('io', iphone, 'screenshot', '--type=jpeg', file)
+  execFileSync('sips', ['-Z', '1100', '-s', 'formatOptions', '60', file], { stdio: 'ignore' })
+  console.log(`SHOT ${name} ${readFileSync(file).toString('base64')}`)
+}
+const does = {
+  say: text => console.log('TEMP', text.replaceAll('\\n', '\n')),
+  shot,
+  async code() {
+    mac.send({ t: 'pair-open' })
+    return (await mac.expect('pair-code')).code
+  },
+  answer: digits => answer(digits, false),
+  keep: digits => answer(digits, true),
+  text: () => mac.text,
+  lines: () => mac.lines.splice(0).join('|'),
+  kinds: () => mac.kinds(),
+  again: () => mac.access(true),
+  face: () => inside('notifyutil', '-p', 'com.apple.BiometricKit_Sim.pearl.match'),
+}
+const server = createServer(socket => {
+  socket.on('error', () => {})
+  createInterface({ input: socket }).on('line', async line => {
+    const [, what, more] = line.match(/^(\S+) ?(.*)$/s)
     try {
-      hand('tap', simulator, key === ' ' ? 'space' : key)
+      socket.end(String((await does[what](more)) ?? ''))
     } catch (e) {
-      console.log('no key', key, String(e.stderr))
-      break
+      console.log('TEMP', what, String(e))
+      socket.end('')
     }
-    console.log('TEMP after', key, JSON.stringify([await field(), mac.text]))
-  }
-  shot('ban-phim-sau')
-  console.log('TEMP the Mac has:', JSON.stringify(mac.text), JSON.stringify(mac.inputs.filter(i => i.t !== 'move')))
-})
+  })
+}).listen(8788, '127.0.0.1')
+
+inside('notifyutil', '-s', 'com.apple.BiometricKit.enrollmentChanged', '1')
+inside('notifyutil', '-p', 'com.apple.BiometricKit.enrollmentChanged')
+
+const phone = spawn('xcodebuild', [
+  'test', '-project', 'mac/Tests/live/iphone/phone.xcodeproj', '-scheme', 'Phone', '-destination', `id=${iphone}`,
+  '-derivedDataPath', 'build/phone', '-parallel-testing-enabled', 'NO',
+], { cwd: root, stdio: 'inherit' })
+const code = await new Promise(done => phone.on('exit', done))
+server.close()
+front.close()
+console.log(mac.log)
+await mac.quit()
+Mac.clean()
+process.exit(code)

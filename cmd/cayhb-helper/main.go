@@ -11,10 +11,9 @@ import (
 	"github.com/hoangbacay/cayhb-remote/internal/helper"
 )
 
-const (
-	address = "127.0.0.1:8787"
-	origin  = "http://localhost:8787"
-)
+const address = "127.0.0.1:8787"
+
+var origin = "http://localhost:8787" // the iPhone test is built for a page behind TLS, as Safari wants
 
 func main() {
 	os.Clearenv() // libraries read debug switches from it
