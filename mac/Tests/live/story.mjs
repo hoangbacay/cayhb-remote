@@ -1,41 +1,14 @@
-// The whole way on a real Mac: the real app, its real menu and windows, Safari as the phone and a
-// real text field. It takes over the screen and the keyboard, so it runs only on GitHub's Macs.
+// The whole way on a real Mac: the real app, its real menu and windows, a real text field, and Safari
+// as the phone, on this Mac or on a pretend iPhone. It takes over the screen and the keyboard, so it
+// runs only on GitHub's Macs.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-
-if (process.env.CAYHB_LIVE !== '1') throw new Error('this would take over the Mac')
-
-const root = new URL('../../..', import.meta.url).pathname
-const site = 'http://localhost:8787'
-const sentences = readFileSync(join(root, 'test/sentences.txt'), 'utf8').trim().split('\n')
-const pause = ms => new Promise(done => setTimeout(done, ms))
-const temporary = mkdtempSync(join(tmpdir(), 'story-'))
-const tool = join(temporary, 'hand')
-
-const hand = (...args) => execFileSync(tool, args.map(String), { encoding: 'utf8', timeout: 20_000 })
-
-async function until(what, check, ms = 15_000) {
-  let seen
-  for (const end = Date.now() + ms; Date.now() < end; await pause(50)) {
-    seen = await check()
-    if (seen) return seen
-  }
-  assert.fail(`never happened: ${what} (${JSON.stringify(seen)})`)
-}
-
-// A picture of this Mac in the log, for whoever wants to see the windows.
-function shot(name) {
-  if (!process.env.SHOTS) return
-  const file = join(temporary, `${name}.jpg`)
-  execFileSync('screencapture', ['-x', '-t', 'jpg', file])
-  execFileSync('sips', ['-Z', '1200', '-s', 'formatOptions', '60', file], { stdio: 'ignore' })
-  console.log(`SHOT ${name} ${readFileSync(file).toString('base64')}`)
-}
+import { begin, end, hand, iphone, pause, root, Safari, sentences, shot, site, tool, until } from './tools.mjs'
 
 // The window with the text field.
 class Field {
@@ -60,77 +33,6 @@ class Field {
   }
 }
 
-// Safari, told what to do over its own remote control.
-class Safari {
-  async open() {
-    this.driver = spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' })
-    await until('safaridriver answers', () => fetch('http://localhost:4444/status').then(r => r.ok, () => false))
-    const { sessionId } = await this.#send('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } })
-    this.path = `/session/${sessionId}`
-    await this.#send('POST', `${this.path}/window/rect`, { x: 480, y: 30, width: 540, height: 700 })
-    await this.load()
-  }
-  async load() {
-    await this.#send('POST', `${this.path}/url`, { url: site })
-    // Lets a test send any action over the connection of the page, as a phone that means harm could.
-    await this.run(async () => {
-      const { Wire } = await import('/wire.js')
-      const { open } = Wire.prototype
-      Wire.prototype.open = function (...channels) {
-        window.wire = this
-        return open.apply(this, channels)
-      }
-    })
-  }
-  act(action, sure) {
-    return this.run((action, sure) => window.wire.send(action, sure ?? undefined), action, sure)
-  }
-  async #send(method, path, body) {
-    const reply = await fetch(`http://localhost:4444${path}`, { method, body: body && JSON.stringify(body) })
-    const { value } = await reply.json()
-    if (!reply.ok) throw new Error(`${path}: ${value.error} ${value.message}`)
-    return value
-  }
-  // Runs in the page. The function may be async.
-  run(fn, ...args) {
-    const script = `const done = arguments[arguments.length - 1]; (async () => (${fn})(...arguments[0]))().then(value => done({ value }), e => done({ error: String(e) }))`
-    return this.#send('POST', `${this.path}/execute/async`, { script, args: [args] }).then(({ value, error }) => {
-      if (error) throw new Error(error)
-      return value
-    })
-  }
-  heading() {
-    return this.run(() => [...document.querySelectorAll('#door h1')].find(h => h.offsetWidth)?.textContent ?? '')
-  }
-  sees(title) {
-    return until(`Safari shows “${title}”`, async () => (await this.heading()) === title)
-  }
-  controls() {
-    return until('Safari controls', () => this.run(() => !document.getElementById('control').hidden))
-  }
-  enter(code) {
-    return this.run(code => {
-      document.getElementById('code').value = code
-      document.getElementById('stranger').requestSubmit()
-    }, code)
-  }
-  // A real click, because Face ID needs one.
-  async click(id) {
-    const [element] = Object.values(await this.#send('POST', `${this.path}/element`, { using: 'css selector', value: `#${id}` }))
-    await this.#send('POST', `${this.path}/element/${element}/click`, {})
-  }
-  // Pretends to have Face ID and that it always sees the right face.
-  faceId() {
-    return this.#send('POST', `${this.path}/webauthn/authenticator`, {
-      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
-    })
-  }
-  async close() {
-    await this.#send('DELETE', this.path).catch(() => {})
-    this.driver.kill()
-  }
-}
-
 let app, field
 const safari = new Safari()
 
@@ -147,13 +49,12 @@ async function ask() {
   const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
   shot('ma')
   await safari.enter(code)
-  await safari.sees('Gõ 6 số này trên MacBook')
   await until('the question', () => hand('texts', app.pid).includes('“iPhone” muốn điều khiển máy này'))
-  return (await safari.run(() => document.getElementById('digits').textContent)).replace(' ', '')
+  return safari.digits()
 }
 
 before(async () => {
-  execFileSync('swiftc', ['-O', join(root, 'mac/Tests/live/hand.swift'), '-o', tool], { stdio: 'inherit' })
+  begin()
   await start()
   field = new Field()
   await safari.open()
@@ -163,7 +64,7 @@ after(async () => {
   await safari.close()
   field?.child.stdin.end()
   app?.kill()
-  rmSync(temporary, { recursive: true, force: true })
+  end()
 })
 
 test('tắt sẵn, bật và thêm thiết bị từ menu, sai số thì chưa vào được', async () => {
@@ -221,6 +122,32 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
   }, all.match(/\S+ ?/g))
   await until('all sentences', () => field.text === all).catch(() => assert.equal(field.text, all))
   shot('go-chu')
+})
+
+test('ngón tay trên iPhone di con trỏ của Mac rồi nhấp', { skip: !iphone && 'only on an iPhone' }, async () => {
+  const { field: [x, y] } = await field.ask('where')
+  const { left, top, width, height, scale } = await safari.run(() => {
+    const glass = document.getElementById('glass').getBoundingClientRect()
+    const video = document.querySelector('video')
+    return { left: glass.left, top: glass.top, width: glass.width, height: glass.height, scale: video.getBoundingClientRect().width / video.videoWidth }
+  })
+  const start = [left + width / 2, top + height / 2]
+  // As a person does it: look where the pointer is and move on until it is there.
+  let away
+  for (let i = 0; i < 25; i++) {
+    const [nowX, nowY] = hand('pointer').split(' ').map(Number)
+    away = [x - nowX, y - nowY]
+    console.log('TEMP pointer', nowX, nowY, 'wants', x, y)
+    if (Math.hypot(...away) < 30) break
+    const [dx, dy] = away.map(d => Math.max(-120, Math.min(120, d * scale * 0.8)))
+    const least = Math.max(1, 12 / Math.hypot(dx, dy)) // the first 8 only wake the page up
+    await safari.finger([start, [start[0] + dx * least / 2, start[1] + dy * least / 2], [start[0] + dx * least, start[1] + dy * least]], 150)
+    await pause(300)
+  }
+  assert.ok(Math.hypot(...away) < 30, `the pointer does not get there: ${away}`)
+  await safari.finger([start])
+  await until('the field is in front', async () => (await field.ask('where')).active)
+  shot('ngon-tay')
 })
 
 test('từ xa không giấu được dải đỏ', async () => {

@@ -119,7 +119,7 @@ export class Mac {
 
   #play(on) {
     clearInterval(this.#timer)
-    if (!on || !this.session) return
+    if (!on || !this.session || !this.#frames) return
     this.#next = 0
     this.#timer = setInterval(() => {
       const head = Buffer.alloc(9)
