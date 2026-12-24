@@ -30,9 +30,19 @@ jobs:
       - name: Test the network part
         run: go test ./...
       - name: Build the Mac app
+        if: ${{ !cancelled() }}
         run: mac/build.sh
       - name: Test the Mac app, with the screen, keyboard and pointer of this Mac
+        if: ${{ !cancelled() }}
         run: swift test --package-path mac
         env:
           CAYHB_LIVE: 1
           CAYHB_HELPER: ${{ github.workspace }}/build/cayhb-remote.app/Contents/MacOS/cayhb-helper
+      - name: Go the whole way with Safari
+        if: ${{ !cancelled() }}
+        run: |
+          sudo safaridriver --enable
+          node --test-reporter=spec mac/Tests/live/story.mjs
+        env:
+          CAYHB_LIVE: 1
+          SHOTS: 1
