@@ -1,7 +1,7 @@
 // Package link is the private pipe between the Mac app and the network part.
 //
 // Each frame is one byte of kind, four bytes of big-endian length and the body.
-// The Mac app writes the same format in mac/Sources/CayhbMac/Link.swift.
+// The Mac app writes the same format in mac/Sources/CayhbCore/Link.swift.
 package link
 
 import (

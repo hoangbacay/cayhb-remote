@@ -77,6 +77,7 @@ final class Field: NSObject, NSTextViewDelegate {
         switch command {
         case "clear":
             text.string = ""
+            say(["text": ""])
         case "flip": // the first patch shows another colour, to see how long that takes to the phone
             let layer = patch.subviews[0].layer
             CATransaction.begin()

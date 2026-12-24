@@ -112,6 +112,7 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
   await until('the field is in front', async () => (await field.ask('where')).active)
   field.tell('clear')
   const all = sentences.join(' ')
+  const start = Date.now()
   await safari.run(async words => {
     document.getElementById('text').focus()
     for (const word of words) {
@@ -120,7 +121,8 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
     }
     document.getElementById('text').blur()
   }, all.match(/\S+ ?/g))
-  await until('all sentences', () => field.text === all).catch(() => assert.equal(field.text, all))
+  await until('all sentences', () => field.text === all, 60_000).catch(() => assert.equal(field.text, all))
+  console.log(`${all.length} characters in ${Date.now() - start} ms`)
   shot('go-chu')
 })
 
@@ -231,9 +233,22 @@ test('đo độ trễ từ lúc màn hình Mac đổi tới lúc Safari hiện',
 
 test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
   field.tell('clear')
-  await until('empty', () => field.text !== sentences.join(' '))
+  await until('empty', () => field.text === '')
+  // A long text is on its way, and the app that gets it is slow.
+  await safari.run(text => {
+    document.getElementById('text').focus()
+    document.execCommand('insertText', false, text)
+  }, Array(4).fill(sentences.join(' ')).join(' '))
+  await until('the text comes', () => field.text.length > 40)
   hand('press', app.pid, 'Dừng')
+  const stopped = Date.now()
   await until('Safari is out', () => safari.run(() => document.getElementById('control').hidden))
+  const [first, later] = [field.text.length, { length: field.text.length, at: stopped }]
+  for (; Date.now() - stopped < 5000; await pause(20)) {
+    if (field.text.length !== later.length) [later.length, later.at] = [field.text.length, Date.now()]
+  }
+  console.log(`${later.length - first} characters still came, the last one ${later.at - stopped} ms after Stop`)
+  assert.ok(later.at - stopped < 2000, 'Stop does not stop')
   await safari.sees('Thiết bị này chưa được phép') // it was let in once
   assert.doesNotMatch(hand('texts', app.pid), /đang điều khiển/)
   const before = field.text

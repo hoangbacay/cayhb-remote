@@ -4,6 +4,7 @@ import AppKit
 final class Banner: NSPanel {
     private let text = NSTextField(labelWithString: "")
     private let stop: () -> Void
+    private var grip = NSPoint.zero // where a hand holds it
 
     init(stop: @escaping () -> Void) {
         self.stop = stop
@@ -11,8 +12,8 @@ final class Banner: NSPanel {
         level = .screenSaver
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         hidesOnDeactivate = false
+        canHide = false
         isReleasedWhenClosed = false
-        isMovableByWindowBackground = true
         isOpaque = false
         backgroundColor = .clear
         appearance = NSAppearance(named: .darkAqua)
@@ -30,15 +31,34 @@ final class Banner: NSPanel {
         row.layer?.backgroundColor = NSColor(srgbRed: 0.75, green: 0.1, blue: 0.1, alpha: 1).cgColor
         row.layer?.cornerRadius = 10
         contentView = row
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(stay), name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     func show(_ name: String) {
         text.stringValue = "“\(name)” đang điều khiển máy này"
         guard !isVisible, let screen = NSScreen.screens.first, let row = contentView else { return }
         setContentSize(row.fittingSize)
-        setFrameOrigin(NSPoint(x: screen.frame.midX - frame.width / 2, y: screen.visibleFrame.maxY - frame.height - 6))
+        place(at: NSPoint(x: screen.frame.midX - frame.width / 2, y: screen.visibleFrame.maxY - frame.height - 6))
         orderFrontRegardless()
     }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { grip = event.locationInWindow }
+        if event.type == .leftMouseDragged {
+            place(at: NSPoint(x: NSEvent.mouseLocation.x - grip.x, y: NSEvent.mouseLocation.y - grip.y))
+        }
+        super.sendEvent(event)
+    }
+
+    /// The remote hand may move this out of its way, but not out of the owner's sight.
+    private func place(at point: NSPoint) {
+        guard let area = NSScreen.screens.first?.frame else { return }
+        setFrameOrigin(NSPoint(
+            x: min(max(point.x, area.minX), area.maxX - frame.width), y: min(max(point.y, area.minY), area.maxY - frame.height)))
+    }
+
+    @objc private func stay() { place(at: frame.origin) }
 
     @objc private func press() { stop() }
 }

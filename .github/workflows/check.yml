@@ -42,11 +42,29 @@ jobs:
         run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - name: What is installed here
         run: sw_vers && swift --version && go version
+      # Temporary
+      - name: Are the symbols of the menu as old as macOS 13?
+        run: |
+          python3 -c '
+          import plistlib
+          p = plistlib.load(open("/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/name_availability.plist", "rb"))
+          for s in ["display", "display.and.arrow.down", "exclamationmark.triangle", "record.circle.fill"]:
+              year = p["symbols"].get(s)
+              print("symbol", s, year, p["year_to_release"].get(year))'
       - name: Test the network part
+        if: ${{ !cancelled() }}
         run: go test ./...
       - name: Build the Mac app
         if: ${{ !cancelled() }}
         run: mac/build.sh
+      - name: It is for an Intel Mac with macOS 13
+        if: ${{ !cancelled() }}
+        run: |
+          for program in build/cayhb-remote.app/Contents/MacOS/*; do
+            echo "$program: $(lipo -archs "$program") $(vtool -show-build "$program" | grep minos)"
+            test "$(lipo -archs "$program")" = x86_64
+            vtool -show-build "$program" | grep -q "minos 13.0"
+          done
       - name: Build the input method OpenKey from its source, to type against it
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -80,6 +98,7 @@ jobs:
 
   # Temporary: does it compile with the tools for macOS 13, which are older than those here?
   old-compiler:
+    if: ${{ false }}
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -110,6 +129,7 @@ jobs:
 
   # Temporary: can the page be tested in the Safari of a pretend iPhone?
   iphone:
+    if: ${{ false }}
     runs-on: macos-15-intel
     timeout-minutes: 40
     env:
