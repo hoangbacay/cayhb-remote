@@ -1,6 +1,6 @@
 # cayhb-remote
 
-Xem và điều khiển MacBook từ trình duyệt trên iPhone. iPhone không phải cài gì, không cần mua tên miền, gõ được tiếng Việt có dấu.
+Xem và điều khiển MacBook từ trình duyệt trên iPhone, từ iOS 16 trở lên. iPhone không phải cài gì, không cần mua tên miền, gõ được tiếng Việt có dấu.
 
 **Đang là bản thử.** Bản này chỉ mở trang ngay trên chính máy Mac, chưa ra Internet và chưa vào được từ iPhone. Chưa chạy trên MacBook hay iPhone thật.
 
