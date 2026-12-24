@@ -2,7 +2,9 @@
 
 **Ngày 24/12/2026 · Tạm dừng · Chưa có bản chạy hoàn chỉnh**
 
-Mục tiêu là xem và điều khiển màn hình chính của MacBook Pro A1708 từ Safari trên iPhone, trình duyệt Windows hoặc Mac khác. Ưu tiên phản hồi chuột, gõ tiếng Việt chính xác và tải thấp trên Intel. Mã nguồn công khai, chưa triển khai dịch vụ điều khiển.
+Mục tiêu là xem và điều khiển màn hình chính của MacBook từ Safari trên iPhone, trình duyệt Windows hoặc Mac khác. Ưu tiên phản hồi chuột, gõ tiếng Việt chính xác và tải thấp trên Intel. Mã nguồn công khai, chưa triển khai dịch vụ điều khiển.
+
+**Đọc trước:** yêu cầu bắt buộc của chủ dự án và kết quả kiểm chứng mới nhất nằm trong [CLAUDE.md](CLAUDE.md).
 
 ## Tiếp tục trên máy khác
 
@@ -35,7 +37,7 @@ Dùng Node.js 22 trở lên, npm và Xcode Command Line Tools có SDK phù hợp
 
 | Vị trí | Nội dung | Giới hạn |
 | --- | --- | --- |
-| [Host.swift](Host.swift) trên main | ScreenCaptureKit, JPEG tối đa 1440 px chiều ngang, cấu hình tối đa 30 fps, CGEvent và Unicode | Đã kiểm tra kiểu Swift gồm đích Intel macOS 13. Chưa chạy trên A1708 |
+| [Host.swift](Host.swift) trên main | ScreenCaptureKit, JPEG tối đa 1440 px chiều ngang, cấu hình tối đa 30 fps, CGEvent và Unicode | Đã kiểm tra kiểu Swift gồm đích Intel macOS 13. Chưa chạy trên Mac thật |
 | server.js trên nhánh nháp | HTTP cục bộ 127.0.0.1 cổng 8787, WebSocket, duyệt phiên qua Terminal, một người điều khiển | Chưa kiểm thử tích hợp hoặc kiểm toán bảo mật |
 | devices.js | Khóa công khai P-256, thử thách ngẫu nhiên, scrypt với salt riêng | Chưa thử đăng ký, đăng nhập lại, thu hồi hoặc khởi động lại |
 | index.html, style.css, client.js | Giao diện tiếng Việt, IndexedDB, Web Crypto, giải mã JPEG | Thiếu controls.js nên máy chủ chưa khởi động được |
