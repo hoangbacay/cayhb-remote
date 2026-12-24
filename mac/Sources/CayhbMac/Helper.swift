@@ -18,7 +18,7 @@ public final class Helper {
     /// lost once when the network part is gone. Both come on a thread of their own.
     public func run(program: URL, folder: URL, receive: @escaping (Message) -> Void, lost: @escaping () -> Void) throws {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-        process.arguments = ["-p", Self.rules, "-D", "PROGRAM=\(program.path)", "-D", "FOLDER=\(folder.path)", program.path, "-dir", folder.path]
+        process.arguments = Self.box(program: program.path, folder: folder.path) + ["-dir", folder.path]
         process.environment = [:]
         process.currentDirectoryURL = URL(fileURLWithPath: "/")
         try process.run()
@@ -34,9 +34,22 @@ public final class Helper {
     /// Returns false if the picture was dropped.
     public func send(_ picture: VideoFrame) -> Bool { outbox.send(picture) }
 
-    /// The system refuses everything else: other files, other programs, the screen, the keyboard.
-    /// Without this it could do whatever the owner allowed this app to do.
-    static let rules = """
+    /// How to start a program in a box. The system refuses everything that the rules do not name:
+    /// other files, other programs, the screen, the keyboard. Without the box the network part could
+    /// do whatever the owner allowed this app to do.
+    static func box(program: String, folder: String) -> [String] {
+        let program = withoutLinks(program)
+        return ["-p", rules, "-D", "PROGRAM=\(program)", "-D", "FOLDER=\(withoutLinks(folder))", program]
+    }
+
+    /// The rules compare paths without links.
+    private static func withoutLinks(_ path: String) -> String {
+        guard let real = realpath(path, nil) else { return path }
+        defer { free(real) }
+        return String(cString: real)
+    }
+
+    private static let rules = """
         (version 1)
         (deny default)
         (import "system.sb")
