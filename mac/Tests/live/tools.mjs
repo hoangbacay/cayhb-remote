@@ -1,16 +1,16 @@
-// What the tests on GitHub's Macs share: the owner's hand, and Safari on this Mac or on a pretend iPhone.
+// What the tests on GitHub's Macs share: the owner's hand, the app, and a window to type into.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 
 if (process.env.CAYHB_LIVE !== '1') throw new Error('this would take over the Mac')
 
 export const root = new URL('../../..', import.meta.url).pathname
 export const site = 'http://localhost:8787'
 export const sentences = readFileSync(join(root, 'test/sentences.txt'), 'utf8').trim().split('\n')
-export const iphone = process.env.CAYHB_IPHONE // the number of a simulator; its Safari is used then
 
 export const pause = ms => new Promise(done => setTimeout(done, ms))
 
@@ -24,8 +24,8 @@ export async function until(what, check, ms = 15_000) {
 }
 
 // The owner's hand, see hand.swift.
-const temporary = mkdtempSync(join(tmpdir(), 'live-'))
-export const tool = join(temporary, 'hand')
+export const temporary = mkdtempSync(join(tmpdir(), 'live-'))
+const tool = join(temporary, 'hand')
 export const hand = (...args) => execFileSync(tool, args.map(String), { encoding: 'utf8', timeout: 20_000 })
 
 export function begin() {
@@ -35,19 +35,44 @@ export function end() {
   rmSync(temporary, { recursive: true, force: true })
 }
 
-// A picture of this Mac, and of the iPhone, in the log, for whoever wants to see the windows.
+// A picture of this Mac in the log, for whoever wants to see the windows.
 export function shot(name) {
   if (!process.env.SHOTS) return
   const file = join(temporary, `${name}.jpg`)
-  const show = name => {
-    execFileSync('sips', ['-Z', '1200', '-s', 'formatOptions', '60', file], { stdio: 'ignore' })
-    console.log(`SHOT ${name} ${readFileSync(file).toString('base64')}`)
-  }
   execFileSync('screencapture', ['-x', '-t', 'jpg', file])
-  show(name)
-  if (!iphone) return
-  execFileSync('xcrun', ['simctl', 'io', iphone, 'screenshot', '--type=jpeg', file], { stdio: 'ignore' })
-  show(`${name}-iphone`)
+  execFileSync('sips', ['-Z', '1200', '-s', 'formatOptions', '60', file], { stdio: 'ignore' })
+  console.log(`SHOT ${name} ${readFileSync(file).toString('base64')}`)
+}
+
+// The app itself, as double-clicked.
+export async function start(bundle = join(root, 'build/cayhb-remote.app')) {
+  const app = spawn(join(bundle, 'Contents/MacOS/cayhb-remote'), { stdio: ['ignore', 'inherit', 'inherit'] })
+  app.ended = new Promise(done => app.on('exit', done))
+  await until('the network part runs', () => fetch(site).then(() => true, () => false))
+  return app
+}
+
+// The window with the text field.
+export class Field {
+  text = ''
+  #answers = []
+  constructor() {
+    this.child = spawn(tool, ['field'], { stdio: ['pipe', 'pipe', 'inherit'] })
+    createInterface({ input: this.child.stdout }).on('line', line => {
+      const m = JSON.parse(line)
+      if ('text' in m) this.text = m.text
+      else this.#answers.shift()?.(m)
+    })
+  }
+  tell(command) {
+    this.child.stdin.write(`${command}\n`)
+  }
+  ask(command) {
+    return new Promise(done => {
+      this.#answers.push(done)
+      this.tell(command)
+    })
+  }
 }
 
 // Safari, told what to do over its own remote control.
@@ -55,10 +80,9 @@ export class Safari {
   async open() {
     this.driver = spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' })
     await until('safaridriver answers', () => fetch('http://localhost:4444/status').then(r => r.ok, () => false))
-    const where = iphone ? { platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': iphone } : {}
-    const { sessionId } = await this.#send('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari', ...where } } })
+    const { sessionId } = await this.#send('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } })
     this.path = `/session/${sessionId}`
-    if (!iphone) await this.#send('POST', `${this.path}/window/rect`, { x: 480, y: 30, width: 540, height: 700 })
+    await this.#send('POST', `${this.path}/window/rect`, { x: 480, y: 30, width: 540, height: 700 })
     await this.load()
   }
   async load() {
@@ -114,18 +138,6 @@ export class Safari {
   async click(id) {
     const [element] = Object.values(await this.#send('POST', `${this.path}/element`, { using: 'css selector', value: `#${id}` }))
     await this.#send('POST', `${this.path}/element/${element}/click`, {})
-  }
-  // A finger goes along these points of the page, only on an iPhone.
-  finger(points, ms = 40) {
-    const [[x, y], ...more] = points.map(point => point.map(Math.round))
-    return this.#send('POST', `${this.path}/actions`, { actions: [{
-      type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
-        { type: 'pointerMove', duration: 0, x, y },
-        { type: 'pointerDown', button: 0 },
-        ...more.map(([x, y]) => ({ type: 'pointerMove', duration: ms, x, y })),
-        { type: 'pointerUp', button: 0 },
-      ],
-    }] })
   }
   // Pretends to have Face ID and that it always sees the right face.
   faceId() {

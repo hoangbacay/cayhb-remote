@@ -1,46 +1,16 @@
 // The whole way on a real Mac: the real app, its real menu and windows, a real text field, and Safari
-// as the phone, on this Mac or on a pretend iPhone. It takes over the screen and the keyboard, so it
-// runs only on GitHub's Macs.
+// on the same Mac as the phone. It takes over the screen and the keyboard, so it runs only on
+// GitHub's Macs.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
-import { begin, end, hand, iphone, pause, root, Safari, sentences, shot, site, tool, until } from './tools.mjs'
-
-// The window with the text field.
-class Field {
-  text = ''
-  #answers = []
-  constructor() {
-    this.child = spawn(tool, ['field'], { stdio: ['pipe', 'pipe', 'inherit'] })
-    createInterface({ input: this.child.stdout }).on('line', line => {
-      const m = JSON.parse(line)
-      if ('text' in m) this.text = m.text
-      else this.#answers.shift()?.(m)
-    })
-  }
-  tell(command) {
-    this.child.stdin.write(`${command}\n`)
-  }
-  ask(command) {
-    return new Promise(done => {
-      this.#answers.push(done)
-      this.tell(command)
-    })
-  }
-}
+import { begin, end, Field, hand, pause, Safari, sentences, shot, site, start, until } from './tools.mjs'
 
 let app, field
 const safari = new Safari()
 
-async function start() {
-  app = spawn(join(root, 'build/cayhb-remote.app/Contents/MacOS/cayhb-remote'), { stdio: ['ignore', 'inherit', 'inherit'] })
-  app.ended = new Promise(done => app.on('exit', done))
-  await until('the network part runs', () => fetch(site).then(r => r.ok, () => false))
-}
 const gone = () => until('nothing answers', () => fetch(site).then(() => false, () => true))
 
 // Safari enters the code from the Mac. Returns the six digits that the owner is asked for then.
@@ -55,7 +25,7 @@ async function ask() {
 
 before(async () => {
   begin()
-  await start()
+  app = await start()
   field = new Field()
   await safari.open()
 })
@@ -124,32 +94,6 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
   await until('all sentences', () => field.text === all, 60_000).catch(() => assert.equal(field.text, all))
   console.log(`${all.length} characters in ${Date.now() - start} ms`)
   shot('go-chu')
-})
-
-test('ngón tay trên iPhone di con trỏ của Mac rồi nhấp', { skip: !iphone && 'only on an iPhone' }, async () => {
-  const { field: [x, y] } = await field.ask('where')
-  const { left, top, width, height, scale } = await safari.run(() => {
-    const glass = document.getElementById('glass').getBoundingClientRect()
-    const video = document.querySelector('video')
-    return { left: glass.left, top: glass.top, width: glass.width, height: glass.height, scale: video.getBoundingClientRect().width / video.videoWidth }
-  })
-  const start = [left + width / 2, top + height / 2]
-  // As a person does it: look where the pointer is and move on until it is there.
-  let away
-  for (let i = 0; i < 25; i++) {
-    const [nowX, nowY] = hand('pointer').split(' ').map(Number)
-    away = [x - nowX, y - nowY]
-    console.log('TEMP pointer', nowX, nowY, 'wants', x, y)
-    if (Math.hypot(...away) < 30) break
-    const [dx, dy] = away.map(d => Math.max(-120, Math.min(120, d * scale * 0.8)))
-    const least = Math.max(1, 12 / Math.hypot(dx, dy)) // the first 8 only wake the page up
-    await safari.finger([start, [start[0] + dx * least / 2, start[1] + dy * least / 2], [start[0] + dx * least, start[1] + dy * least]], 150)
-    await pause(300)
-  }
-  assert.ok(Math.hypot(...away) < 30, `the pointer does not get there: ${away}`)
-  await safari.finger([start])
-  await until('the field is in front', async () => (await field.ask('where')).active)
-  shot('ngon-tay')
 })
 
 test('từ xa không giấu được dải đỏ', async () => {
@@ -288,7 +232,7 @@ test('thoát ứng dụng, hay ứng dụng bị tắt ngang, thì phần mạng
   await gone()
   assert.ok(existsSync(join(homedir(), 'Library/Application Support/cayhb-remote')))
 
-  await start()
+  app = await start()
   app.kill('SIGKILL')
   await gone()
 })

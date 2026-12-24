@@ -147,16 +147,12 @@ jobs:
           phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
           echo "CAYHB_IPHONE=$phone" >> "$GITHUB_ENV"
           time xcrun simctl bootstatus "$phone" -b | tail -3
-          inside=$(xcrun simctl getenv "$phone" SIMULATOR_ROOT)
-          for f in "$inside"/System/Library/PrivateFrameworks/{TextInputCore,TextInputUI,KeyboardServices,TextInput,UIKitCore}.framework "$inside"/System/Library/TextInput/TextInput_vi.bundle; do
-            for g in $(find "$f" -type f -size -30000k 2> /dev/null | head -400); do
-              strings -a "$g" 2> /dev/null | grep -iE "telex|vi_VN" | sort -u | head -5 | sed "s|^|$(basename "$g"): |"
-            done
-          done 2> /dev/null | head -60 || true
           xcrun simctl spawn "$phone" defaults write -g AppleKeyboards -array "vi_VN-Telex@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
           xcrun simctl shutdown "$phone"
           time xcrun simctl bootstatus "$phone" -b | tail -3
           xcrun simctl spawn "$phone" defaults read -g AppleKeyboards || true
+      - name: Build the Mac app
+        run: mac/build.sh
       - name: Type Vietnamese on the keyboard of the iPhone
         timeout-minutes: 25
         run: node mac/Tests/live/iphone.mjs
