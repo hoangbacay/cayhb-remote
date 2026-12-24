@@ -1,8 +1,7 @@
 // Keys of the Mac by their position, as the ABC layout has them.
 
+// Keys that are held meanwhile add up: Shift 1, Control 2, Option 4, Command 8.
 export const SHIFT = 1
-export const CONTROL = 2
-export const OPTION = 4
 export const COMMAND = 8
 
 export const KEYS = { esc: 53, tab: 48, delete: 51, return: 36, left: 123, right: 124, down: 125, up: 126 }

@@ -1,5 +1,5 @@
 // Refused says why the Mac did not do what the page asked. "network" means it could not be asked.
-export class Refused extends Error {
+class Refused extends Error {
   constructor(reason) {
     super(reason)
     this.reason = reason
