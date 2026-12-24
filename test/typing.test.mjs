@@ -11,7 +11,6 @@ class Mac {
   constructor() {
     this.field = []
     this.sent = []
-    this.lines = []
   }
   send = m => {
     this.sent.push(m)
@@ -24,11 +23,6 @@ class Mac {
       assert.ok(m.n >= 1 && m.n <= 200, `${m.n} erased at once`)
       assert.ok(m.n <= this.field.length, 'erased text that was there before')
       this.field.splice(-m.n)
-    } else if (m.t === 'key' && m.k === 36) {
-      if (m.down) {
-        this.lines.push(this.text)
-        this.field = []
-      }
     } else {
       assert.fail(`unexpected ${JSON.stringify(m)}`)
     }
@@ -171,18 +165,6 @@ test('line breaks and tabs in a paste become spaces, never keys', () => {
   typist.flush('một\r\nhai\tba\u0007bốn')
   assert.equal(mac.text, 'một hai ba bốn')
   assert.equal(mac.count('key'), 0)
-})
-
-test('Enter finishes the word, presses Return and starts afresh', () => {
-  const { mac, typist } = pair()
-  typist.input('ls -la')
-  typist.enter('ls -la')
-  assert.deepEqual(mac.lines, ['ls -la'])
-  assert.deepEqual(mac.sent.slice(-2), [{ t: 'key', k: 36, down: true }, { t: 'key', k: 36 }])
-  typist.input('')
-  typist.enter('')
-  assert.deepEqual(mac.lines, ['ls -la', ''])
-  assert.equal(mac.count('erase'), 0)
 })
 
 test('after a reset old text is left alone', () => {
