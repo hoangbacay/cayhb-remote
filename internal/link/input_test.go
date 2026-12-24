@@ -7,7 +7,7 @@ import (
 
 func TestParseInputAccepts(t *testing.T) {
 	for raw, want := range map[string]Input{
-		`{"t":"move","x":0,"y":1,"q":3}`:                  {T: "move", X: 0, Y: 1, Q: 3},
+		`{"t":"move","x":0,"y":1,"q":3,"n":7}`:            {T: "move", X: 0, Y: 1, Q: 3, N: 7},
 		`{"t":"down","x":0.5,"y":0.25,"b":1,"f":8,"q":4}`: {T: "down", X: 0.5, Y: 0.25, B: 1, F: 8, Q: 4},
 		`{"t":"up","x":0.5,"y":0.25,"q":5}`:               {T: "up", X: 0.5, Y: 0.25, Q: 5},
 		`{"t":"wheel","x":-1000,"y":1000,"q":6}`:          {T: "wheel", X: -1000, Y: 1000, Q: 6},
@@ -37,6 +37,7 @@ func TestParseInputRefuses(t *testing.T) {
 		"unknown type":       `{"t":"start"}`,
 		"unknown field":      `{"t":"reset","cmd":"rm"}`,
 		"x above 1":          `{"t":"move","x":1.01,"y":0}`,
+		"negative count":     `{"t":"move","x":0,"y":0,"n":-1}`,
 		"y below 0":          `{"t":"down","x":0,"y":-0.01}`,
 		"third button":       `{"t":"down","x":0,"y":0,"b":2}`,
 		"wheel too far":      `{"t":"wheel","x":0,"y":1001}`,

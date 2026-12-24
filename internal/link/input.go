@@ -20,7 +20,7 @@ type Input struct {
 	B    int     `json:"b,omitempty"` // 0 left, 1 right
 	K    int     `json:"k,omitempty"` // Mac virtual key code
 	F    int     `json:"f,omitempty"` // Shift 1, Control 2, Option 4, Command 8
-	N    int     `json:"n,omitempty"` // characters to erase
+	N    int     `json:"n,omitempty"` // characters to erase, or number of the move
 	Down bool    `json:"down,omitempty"`
 	S    string  `json:"s,omitempty"`
 	Q    uint64  `json:"q,omitempty"` // order of the message, see package stream
@@ -37,8 +37,8 @@ func ParseInput(body []byte) (Input, error) {
 	out, ok := Input{T: in.T, Q: in.Q}, false
 	switch in.T {
 	case "move":
-		out.X, out.Y = in.X, in.Y
-		ok = unit(in.X) && unit(in.Y)
+		out.X, out.Y, out.N = in.X, in.Y, in.N
+		ok = unit(in.X) && unit(in.Y) && in.N >= 0
 	case "down", "up":
 		out.X, out.Y, out.B, out.F = in.X, in.Y, in.B, in.F
 		ok = unit(in.X) && unit(in.Y) && within(in.B, 0, 1) && within(in.F, 0, 15)
