@@ -35,15 +35,20 @@ type helper struct {
 	store *device.Store
 	gate  *gate.Gate
 	out   *outbox
-	peer  atomic.Pointer[stream.Peer]
+	last  atomic.Pointer[connection]
 
 	joining sync.Mutex // one connection is made at a time
 	session *gate.Session
 	order   *stream.Order
-	forget  func() bool // the session no longer has to close the last peer
 
 	mu              sync.Mutex
 	screen, pointer *link.Msg // last known, for a phone that connects later
+}
+
+type connection struct {
+	peer    *stream.Peer
+	session context.Context
+	forget  func() bool // the session no longer has to close it
 }
 
 // Run serves until the Mac app closes in.
@@ -107,7 +112,7 @@ func (h *helper) listen(in *link.Reader) error {
 			if err != nil {
 				return err
 			}
-			if p := h.peer.Load(); p != nil {
+			if p := h.phone(); p != nil {
 				p.Video(v)
 			}
 			continue
@@ -163,7 +168,7 @@ func (h *helper) obey(m link.Msg) error {
 			h.pointer = &m
 		}
 		h.mu.Unlock()
-		if p := h.peer.Load(); p != nil {
+		if p := h.phone(); p != nil {
 			p.Tell(m)
 		}
 	default:
@@ -205,8 +210,7 @@ func (h *helper) connect(s *gate.Session, offer string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h.peer.Store(peer)
-	h.forget = context.AfterFunc(s.Context(), peer.Close)
+	h.last.Store(&connection{peer, s.Context(), context.AfterFunc(s.Context(), peer.Close)})
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, m := range []*link.Msg{h.screen, h.pointer} {
@@ -217,11 +221,19 @@ func (h *helper) connect(s *gate.Session, offer string) (string, error) {
 	return answer, nil
 }
 
+// phone is nil as soon as the session is over. The connection takes a moment longer to close.
+func (h *helper) phone() *stream.Peer {
+	if c := h.last.Load(); c != nil && c.session.Err() == nil {
+		return c.peer
+	}
+	return nil
+}
+
 // drop closes the last connection, if it is still there.
 func (h *helper) drop() {
-	if old := h.peer.Swap(nil); old != nil {
-		old.Close()
-		h.forget()
+	if old := h.last.Swap(nil); old != nil {
+		old.peer.Close()
+		old.forget()
 	}
 }
 
