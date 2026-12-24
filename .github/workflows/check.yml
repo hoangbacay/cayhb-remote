@@ -107,3 +107,48 @@ jobs:
               done
             done
           done
+
+  # Temporary: can the page be tested in the Safari of a pretend iPhone?
+  iphone:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    env:
+      CAYHB_LIVE: 1
+      SHOTS: 1
+    steps:
+      - name: Get the code
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Use the newest Go that is installed here
+        run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: Build the Mac app
+        run: mac/build.sh
+      - name: Start an iPhone
+        run: |
+          sudo safaridriver --enable
+          xcrun simctl list runtimes
+          phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
+          echo "CAYHB_IPHONE=$phone" >> "$GITHUB_ENV"
+          time xcrun simctl bootstatus "$phone" -b | tail -3
+          inside=$(xcrun simctl getenv "$phone" SIMULATOR_ROOT || true)
+          ls "$inside/System/Library/TextInput" | tr '\n' ' ' || true
+          plutil -p "$inside/System/Library/TextInput/TextInput_vi.bundle/Info.plist" | head -120 || true
+          xcrun simctl spawn "$phone" defaults read -g AppleKeyboards || true
+      - name: Go the whole way with Safari on the iPhone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: node --test-reporter=spec mac/Tests/live/story.mjs
+      - name: Type Vietnamese on the keyboard of the iPhone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: |
+          xcrun simctl spawn "$CAYHB_IPHONE" defaults write -g AppleKeyboards -array "vi_VN-Telex@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
+          xcrun simctl shutdown "$CAYHB_IPHONE"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          time xcrun simctl bootstatus "$CAYHB_IPHONE" -b | tail -3
+          open -a Simulator --args -CurrentDeviceUDID "$CAYHB_IPHONE"
+          sleep 10
+          xcrun simctl spawn "$CAYHB_IPHONE" defaults read -g AppleKeyboards || true
+          node --test-reporter=spec mac/Tests/live/iphone.mjs

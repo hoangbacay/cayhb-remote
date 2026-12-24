@@ -33,6 +33,14 @@ func wait<T>(for what: String, _ look: () -> T?) -> T {
     fail("not there: \(what)")
 }
 
+func frame(_ element: AXUIElement) -> CGRect? {
+    guard let place = value(element, kAXPositionAttribute), let size = value(element, kAXSizeAttribute) else { return nil }
+    var frame = CGRect.zero
+    AXValueGetValue(place as! AXValue, .cgPoint, &frame.origin)
+    AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
+    return frame
+}
+
 func press(_ element: AXUIElement) { AXUIElementPerformAction(element, kAXPressAction as CFString) }
 
 final class Field: NSObject, NSTextViewDelegate {
@@ -121,6 +129,22 @@ case ("bar", let pid?, nil): // where the red bar is on the screen: x, y, width,
     }
     let screen = CGDisplayBounds(CGMainDisplayID())
     print([place.minX, place.minY, place.width, place.height, screen.width, screen.height].map { "\($0)" }.joined(separator: " "))
+case ("pointer", nil, nil): // where it is, in points from the top left corner of the main screen
+    let place = CGEvent(source: nil)?.location ?? .zero
+    print(place.x, place.y)
+case ("tree", let pid?, nil): // TEMP
+    let app = AXUIElementCreateApplication(Int32(pid)!)
+    for element in elements(app, kAXWindowsAttribute).flatMap(all).prefix(400) {
+        print(value(element, kAXRoleAttribute) as? String ?? "?", frame(element).map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-", texts(element))
+    }
+case ("tap", let pid?, let title?): // with the pointer
+    let app = AXUIElementCreateApplication(Int32(pid)!)
+    let place = wait(for: title) { elements(app, kAXWindowsAttribute).flatMap(all).first { texts($0).contains(title) }.flatMap(frame) }
+    for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+        CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: CGPoint(x: place.midX, y: place.midY), mouseButton: .left)?
+            .post(tap: .cghidEventTap)
+        usleep(40_000)
+    }
 case ("type", let text?, nil):
     for unit in text.utf16 {
         for down in [true, false] {
