@@ -3,6 +3,7 @@
 // GitHub's Macs.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -91,8 +92,9 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
     }
     document.getElementById('text').blur()
   }, all.match(/\S+ ?/g))
+  const entered = Date.now() - start
   await until('all sentences', () => field.text === all, 60_000).catch(() => assert.equal(field.text, all))
-  console.log(`${all.length} characters in ${Date.now() - start} ms`)
+  console.log(`${all.length} characters in ${Date.now() - start} ms, ${entered} ms of that in Safari`)
   shot('go-chu')
 })
 
@@ -214,6 +216,8 @@ test('nhớ thiết bị bằng Face ID giả của Safari', async t => {
   hand('type', await ask())
   hand('press', app.pid, 'Nhớ thiết bị này')
   await safari.sees('MacBook đã cho phép')
+  execFileSync('open', ['-a', 'Safari']) // or the click would only bring it to the front
+  await pause(1000)
   await safari.click('make')
   await safari.controls().catch(async e => {
     shot('nho-hong')
