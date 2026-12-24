@@ -1,14 +1,27 @@
-# Checks every push on Macs of GitHub's, never on the owner's Mac.
+# Checks every push on machines of GitHub's, never on the owner's Mac.
 # Uses no actions from others and may only read this repository.
 name: check
 on: push
 permissions:
   contents: read
-concurrency:
-  group: ${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Use the newest Go that is installed here
+        run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: Test the network part, also for races
+        run: go vet ./... && go test -race ./...
+      - name: Test the page
+        run: node --test test/*.test.mjs
+
   mac:
     strategy:
       fail-fast: false
@@ -32,6 +45,22 @@ jobs:
       - name: Build the Mac app
         if: ${{ !cancelled() }}
         run: mac/build.sh
+      - name: Build the input method OpenKey from its source, to type against it
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          git init -q "$RUNNER_TEMP/openkey"
+          cd "$RUNNER_TEMP/openkey"
+          git fetch -q --depth 1 https://github.com/tuyenvm/openkey 89c2fd3bf258562f2349f89b49d81e2f140c3fc3
+          git checkout -q FETCH_HEAD
+          xcodebuild -quiet -project Sources/OpenKey/macOS/OpenKey.xcodeproj -scheme OpenKey -configuration Release \
+            -derivedDataPath out MACOSX_DEPLOYMENT_TARGET=13.0 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            GCC_TREAT_IMPLICIT_FUNCTION_DECLARATIONS_AS_ERRORS=NO
+          # Telex, Unicode, with its remedy for browsers; no window, no question about updates.
+          for setting in NonFirstTime=1 InputMethod=1 InputType=0 CodeTable=0 Spelling=1 FixRecommendBrowser=1 vOtherLanguage=1 DontCheckUpdate=1; do
+            defaults write com.tuyenmai.openkey "${setting%=*}" -int "${setting#*=}"
+          done
+          echo "CAYHB_OPENKEY=$PWD/out/Build/Products/Release/OpenKey.app/Contents/MacOS/OpenKey" >> "$GITHUB_ENV"
       - name: Test the Mac app, with the screen, keyboard and pointer of this Mac
         if: ${{ !cancelled() }}
         run: swift test --package-path mac

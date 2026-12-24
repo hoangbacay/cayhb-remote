@@ -69,6 +69,18 @@ class Safari {
     this.path = `/session/${sessionId}`
     await this.#send('POST', `${this.path}/window/rect`, { x: 480, y: 30, width: 540, height: 700 })
     await this.#send('POST', `${this.path}/url`, { url: site })
+    // Lets a test send any action over the connection of the page, as a phone that means harm could.
+    await this.run(async () => {
+      const { Wire } = await import('/wire.js')
+      const { open } = Wire.prototype
+      Wire.prototype.open = function (...channels) {
+        window.wire = this
+        return open.apply(this, channels)
+      }
+    })
+  }
+  act(action, sure) {
+    return this.run((action, sure) => window.wire.send(action, sure ?? undefined), action, sure)
   }
   async #send(method, path, body) {
     const reply = await fetch(`http://localhost:4444${path}`, { method, body: body && JSON.stringify(body) })
@@ -176,6 +188,54 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
   }, all.match(/\S+ ?/g))
   await until('all sentences', () => field.text === all).catch(() => assert.equal(field.text, all))
   shot('go-chu')
+})
+
+test('từ xa không giấu được dải đỏ', async () => {
+  const bar = () => {
+    const seen = hand('bar', app.pid).trim()
+    assert.notEqual(seen, 'gone', 'the owner cannot see it any more')
+    const [x, y, w, h, screenW, screenH] = seen.split(' ').map(Number)
+    assert.ok(x >= 0 && y >= 0 && x + w <= screenW && y + h <= screenH, `outside of the screen: ${seen}`)
+    return { x, y, w, h, screenW, screenH }
+  }
+  const drag = async (dx, dy) => {
+    const { x, y, h, screenW, screenH } = bar()
+    const at = part => ({
+      x: Math.min(Math.max((x + 8 + dx * part) / (screenW - 1), 0), 1), y: Math.min(Math.max((y + h / 2 + dy * part) / (screenH - 1), 0), 1),
+    })
+    await safari.act({ t: 'down', ...at(0) })
+    for (let i = 1; i <= 10; i++) {
+      await safari.act({ t: 'move', ...at(i / 10) }, true)
+      await pause(20)
+    }
+    await safari.act({ t: 'up', ...at(1) })
+    await pause(500)
+    return bar()
+  }
+  const first = bar()
+  const aside = await drag(-100, 100)
+  assert.ok(Math.abs(aside.x - first.x + 100) < 20 && Math.abs(aside.y - first.y - 100) < 20, `it is in the way and does not move: ${JSON.stringify([first, aside])}`)
+  await drag(5000, 5000)
+  await drag(-5000, -5000)
+
+  // Hide all other apps.
+  for (const down of [true, false]) await safari.act({ t: 'key', k: 4, f: 12, down })
+  await pause(1000)
+  bar()
+})
+
+test('hình vẫn chạy khi màn hình Mac chuyển động', async () => {
+  const frames = () => safari.run(() => document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames)
+  const before = await frames()
+  const start = Date.now()
+  while (Date.now() - start < 3000) {
+    await field.ask('flip')
+    await pause(16)
+  }
+  const seconds = (Date.now() - start) / 1000
+  const shown = await frames() - before
+  console.log(`${shown} pictures in ${seconds.toFixed(1)} s, ${(shown / seconds).toFixed(1)} a second`)
+  assert.ok(shown / seconds > 5)
 })
 
 test('đo độ trễ từ lúc màn hình Mac đổi tới lúc Safari hiện', async () => {
