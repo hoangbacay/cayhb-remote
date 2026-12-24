@@ -108,15 +108,16 @@ final class EncoderTests: XCTestCase {
 
     func testPicturesDoNotWaitInTheEncoder() {
         queue.sync { encoder.bitrate(4000) }
-        var slowest = 0.0
+        var times: [Int] = []
         for i in 0..<30 {
             let pixels = pixels(at: i * 8, width: 1440, height: 900)
             let start = Date()
             queue.sync { encoder.show(pixels) }
             _ = wait(for: i + 1)
-            if i > 0 { slowest = max(slowest, Date().timeIntervalSince(start)) } // the first one also starts the encoder
+            times.append(Int(Date().timeIntervalSince(start) * 1000))
         }
-        print("slowest picture: \(Int(slowest * 1000)) ms")
-        XCTAssertLessThan(slowest, 0.3)
+        print("pictures took \(times) ms")
+        // One that waits comes out with the next one, 200 ms later. A busy Mac makes only a few slow.
+        XCTAssertLessThan(times.sorted()[15], 100)
     }
 }

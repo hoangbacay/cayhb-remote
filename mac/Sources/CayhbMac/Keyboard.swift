@@ -9,9 +9,7 @@ final class Keyboard {
 
     func key(_ code: UInt16, down: Bool, flags: Flags) {
         let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
-        // The system itself marks arrows and the like, and some shortcuts need that.
-        let own = event?.flags.intersection([.maskNumericPad, .maskSecondaryFn]) ?? []
-        event?.flags = own.union(CGEventFlags(flags))
+        event?.flags = CGEventFlags(flags) // a new event still has some of the key before
         Injected.post(event)
     }
 

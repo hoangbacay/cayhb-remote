@@ -18,6 +18,7 @@ final class LiveTests: XCTestCase {
     private var text: NSTextView { Self.text }
     private var mac: ThisMac!
     private var hands: Hands!
+    private var struck: NSEvent? // the last key that arrived
 
     override class func setUp() {
         guard enabled else { return }
@@ -129,6 +130,8 @@ final class LiveTests: XCTestCase {
     func testKeysAndShortcuts() {
         hands.act(Input(t: "text", s: "một hai"))
         press(kVK_LeftArrow)
+        pump(2) { struck?.keyCode == UInt16(kVK_LeftArrow) }
+        XCTAssertEqual(struck?.modifierFlags.intersection(.deviceIndependentFlagsMask), [.numericPad, .function], "a real arrow looks like this")
         press(kVK_Delete)
         pump(2) { text.string == "một hi" }
         XCTAssertEqual(text.string, "một hi")
@@ -147,6 +150,7 @@ final class LiveTests: XCTestCase {
         press(kVK_ANSI_V, [.command])
         pump(2) { text.string == "một i\nmột i" }
         XCTAssertEqual(text.string, "một i\nmột i")
+        XCTAssertEqual(struck?.modifierFlags.intersection(.deviceIndependentFlagsMask), [.command], "something of the arrow is left")
         press(kVK_LeftArrow, [.shift, .command])
         press(kVK_Delete)
         pump(2) { text.string == "một i\n" }
@@ -333,7 +337,7 @@ final class LiveTests: XCTestCase {
         let end = Date() + seconds
         while Date() < end, !done() {
             if let event = NSApp.nextEvent(matching: .any, until: Date() + 0.01, inMode: .default, dequeue: true) {
-                if event.modifierFlags.contains(.command) { print("TEMP", event) }
+                if event.type == .keyDown { struck = event }
                 NSApp.sendEvent(event)
             }
         }

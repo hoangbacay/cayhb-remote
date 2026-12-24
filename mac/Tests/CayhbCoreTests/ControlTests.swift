@@ -166,7 +166,7 @@ final class ControlTests: XCTestCase {
         input(Input(t: "key", k: 48, f: 8, down: true), Input(t: "key", k: 48, f: 8))
         XCTAssertEqual(machine.take(), ["+55/8", "+48/8", "-48/8", "-55"])
         input(Input(t: "key", k: 123, f: 5, down: true), Input(t: "key", k: 123, f: 5))
-        XCTAssertEqual(machine.take(), ["+56/1", "+58/5", "+123/5", "-123/5", "-58/1", "-56"])
+        XCTAssertEqual(machine.take(), ["+56/1", "+58/5", "+123/85", "-123/85", "-58/1", "-56"]) // a keyboard adds 80 to its arrows
         input(Input(t: "key", k: 36, down: true), Input(t: "key", k: 36))
         XCTAssertEqual(machine.take(), ["+36", "-36"])
     }
