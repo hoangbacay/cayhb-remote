@@ -1,0 +1,349 @@
+import AppKit
+import Carbon.HIToolbox
+import IOKit.pwr_mgt
+import XCTest
+@testable import CayhbCore
+@testable import CayhbMac
+
+/// These use the real screen, keyboard and pointer of the Mac they run on. So they run only where
+/// CAYHB_LIVE is set, which is on GitHub's Macs, never on one that somebody works with.
+final class LiveTests: XCTestCase {
+    private static let enabled = ProcessInfo.processInfo.environment["CAYHB_LIVE"] == "1"
+    private static var window: NSWindow!
+    private static let pad = Pad()
+    private static let text = NSTextView()
+    private static let combo = NSComboBox()
+
+    private var pad: Pad { Self.pad }
+    private var text: NSTextView { Self.text }
+    private var mac: ThisMac!
+    private var hands: Hands!
+
+    override class func setUp() {
+        guard enabled else { return }
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApp.mainMenu = editMenu()
+        NSApp.finishLaunching()
+        window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 800, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = window.contentView!
+        text.frame = NSRect(x: 0, y: 250, width: 800, height: 250)
+        combo.frame = NSRect(x: 10, y: 210, width: 780, height: 26)
+        pad.frame = NSRect(x: 0, y: 0, width: 800, height: 200)
+        text.isRichText = false
+        combo.completes = true
+        combo.addItem(withObjectValue: "thời tiết hôm nay")
+        for view in [text, combo, pad] { content.addSubview(view) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    override func setUpWithError() throws {
+        try XCTSkipUnless(Self.enabled, "would take over the keyboard and the pointer")
+        for permission in Permission.allCases { XCTAssertTrue(permission.granted, "\(permission) is not allowed here") }
+        mac = ThisMac { _ in }
+        let lock = Lock()
+        XCTAssertTrue(lock.session(round: lock.turnOn(), on: true))
+        hands = Hands(machine: mac, lock: lock, now: { ProcessInfo.processInfo.systemUptime })
+        // A click brings the window to the front, as it does for a person.
+        click(in: text)
+        pump(3) { NSApp.isActive && Self.window.isKeyWindow }
+        XCTAssertTrue(NSApp.isActive && Self.window.isKeyWindow, "keystrokes would go somewhere else")
+        Self.window.makeFirstResponder(text)
+        text.string = ""
+        pad.notes = []
+    }
+
+    // Typing
+
+    func testTypesVietnamese() throws {
+        let all = try sentences().joined(separator: " ") + " 👨‍👩‍👧‍👦🇻🇳 1️⃣"
+        for word in words(all) { hands.act(Input(t: "text", s: word)) }
+        pump(10) { text.string == all }
+        XCTAssertEqual(text.string, all)
+    }
+
+    func testErasesWhole() {
+        hands.act(Input(t: "text", s: "Việt 👨‍👩‍👧‍👦🇻🇳"))
+        hands.act(Input(t: "erase", n: 3))
+        pump(2) { text.string == "Việ" + "t" }
+        XCTAssertEqual(text.string, "Việt")
+        hands.act(Input(t: "erase", n: 2))
+        hands.act(Input(t: "text", s: "ên"))
+        pump(2) { text.string == "Viên" }
+        XCTAssertEqual(text.string, "Viên")
+    }
+
+    func testCorrectsWhereAFieldSuggests() {
+        let combo = Self.combo
+        combo.stringValue = ""
+        Self.window.makeFirstResponder(combo)
+        hands.act(Input(t: "text", s: "thờ"))
+        pump(2) { combo.currentEditor()?.string == "thời tiết hôm nay" }
+        XCTAssertEqual(combo.currentEditor()?.string, "thời tiết hôm nay", "no suggestion, so this shows nothing")
+        hands.act(Input(t: "erase", n: 1))
+        hands.act(Input(t: "text", s: "ơm "))
+        pump(2) { combo.currentEditor()?.string == "thơm " }
+        XCTAssertEqual(combo.currentEditor()?.string, "thơm ")
+    }
+
+    func testKeysAndShortcuts() {
+        hands.act(Input(t: "text", s: "một hai"))
+        press(kVK_LeftArrow)
+        press(kVK_Delete)
+        pump(2) { text.string == "một hi" }
+        XCTAssertEqual(text.string, "một hi")
+        press(kVK_Delete, [.option]) // the word in front
+        pump(2) { text.string == "một i" }
+        XCTAssertEqual(text.string, "một i")
+        press(kVK_ANSI_A, [.command])
+        press(kVK_ANSI_C, [.command])
+        press(kVK_RightArrow)
+        press(kVK_Return)
+        press(kVK_ANSI_V, [.command])
+        pump(2) { text.string == "một i\nmột i" }
+        XCTAssertEqual(text.string, "một i\nmột i")
+        press(kVK_LeftArrow, [.shift, .command])
+        press(kVK_Delete)
+        pump(2) { text.string == "một i\n" }
+        XCTAssertEqual(text.string, "một i\n")
+        XCTAssertEqual(NSEvent.modifierFlags.intersection([.command, .shift, .option, .control]), [], "a key is stuck")
+    }
+
+    // The Mac's own Vietnamese input method
+
+    func testTypesWhileTelexIsOn() throws {
+        let telex = try XCTUnwrap(source("com.apple.inputmethod.VietnameseIM.VietnameseTelex"), "no Telex here")
+        let before = current()
+        TISEnableInputSource(telex)
+        XCTAssertEqual(TISSelectInputSource(telex), noErr)
+        pump(1) { name(current()) == name(telex) }
+        XCTAssertEqual(name(current()), name(telex))
+        defer { TISSelectInputSource(before) }
+
+        let inputSource = InputSource()
+        inputSource.usePlain()
+        pump(1)
+        XCTAssertNotEqual(name(current()), name(telex))
+        TISSelectInputSource(telex) // as the system does when another app comes to the front
+        pump(1)
+        XCTAssertNotEqual(name(current()), name(telex), "Telex came back during the session")
+
+        let all = try sentences().prefix(10).joined(separator: " ")
+        for word in words(all) { hands.act(Input(t: "text", s: word)) }
+        pump(5) { text.string == all }
+        XCTAssertEqual(text.string, all)
+
+        inputSource.restore()
+        pump(1) { name(current()) == name(telex) }
+        XCTAssertEqual(name(current()), name(telex), "the owner's choice is lost")
+    }
+
+    // Pointer
+
+    func testPointer() {
+        let a = point(in: pad, 0.25, 0.5), b = point(in: pad, 0.75, 0.25)
+        hands.act(Input(t: "down", x: a.x, y: a.y))
+        hands.act(Input(t: "move", x: b.x, y: b.y))
+        hands.act(Input(t: "up", x: b.x, y: b.y))
+        pump(2) { pad.notes.last?.kind == .leftMouseUp }
+        XCTAssertEqual(pad.notes.map(\.kind), [.leftMouseDown, .leftMouseDragged, .leftMouseUp])
+        for (note, place) in zip(pad.notes, [a, b, b]) {
+            XCTAssertEqual(note.x, place.x, accuracy: 0.001)
+            XCTAssertEqual(note.y, place.y, accuracy: 0.001)
+            XCTAssertTrue(note.injected)
+        }
+        XCTAssertEqual(Pointer().place.x, b.x, accuracy: 0.001)
+        XCTAssertEqual(Pointer().place.y, b.y, accuracy: 0.001)
+
+        pad.notes = []
+        hands.act(Input(t: "down", x: a.x, y: a.y, b: 1, f: 8))
+        hands.act(Input(t: "up", x: a.x, y: a.y, b: 1, f: 8))
+        for _ in 0..<2 {
+            hands.act(Input(t: "down", x: b.x, y: b.y))
+            hands.act(Input(t: "up", x: b.x, y: b.y))
+        }
+        pump(2) { pad.notes.count == 6 }
+        XCTAssertEqual(pad.notes.map(\.kind), [.rightMouseDown, .rightMouseUp, .leftMouseDown, .leftMouseUp, .leftMouseDown, .leftMouseUp])
+        XCTAssertEqual(pad.notes.map(\.clicks), [1, 1, 1, 1, 2, 2])
+        XCTAssertEqual(pad.notes.map(\.command), [true, true, false, false, false, false])
+
+        pad.notes = []
+        for _ in 0..<10 { hands.act(Input(t: "wheel", x: 0, y: 2.5)) }
+        pump(2) { pad.notes.reduce(0) { $0 + $1.scroll } <= -25 }
+        XCTAssertEqual(pad.notes.reduce(0) { $0 + $1.scroll }, -25, accuracy: 0.01, "shows what is further down")
+    }
+
+    func testTheOwnersOwnClicksAreNotMistaken() {
+        let a = point(in: pad, 0.5, 0.5)
+        let screen = CGDisplayBounds(CGMainDisplayID())
+        for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: CGPoint(x: a.x * screen.width, y: a.y * screen.height), mouseButton: .left)?
+                .post(tap: .cghidEventTap)
+        }
+        pump(2) { pad.notes.count == 2 }
+        XCTAssertEqual(pad.notes.map(\.injected), [false, false])
+    }
+
+    // Screen
+
+    func testCapturesOnlyBetweenBeginAndEnd() {
+        let pictures = Shared<[VideoFrame]>([])
+        mac.connect(show: { picture in pictures.change { $0.append(picture) } }, stopped: { XCTFail("nobody stopped it") })
+        pump(0.5)
+        XCTAssertEqual(pictures.value.count, 0)
+
+        mac.begin()
+        mac.encode(kbps: 4000)
+        XCTAssertTrue(keepsAwake())
+        let start = Date()
+        pump(10) { !pictures.value.isEmpty }
+        print("first picture after \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        XCTAssertEqual(pictures.value.first?.key, true)
+        let count = pictures.value.count
+        let moving = Date()
+        while Date() < moving + 2 {
+            pad.shade.toggle()
+            pump(0.01)
+        }
+        let more = pictures.value.count - count
+        print("\(more) pictures in 2 s, \(pictures.value.map(\.data.count).reduce(0, +) / 1000) KB so far")
+        XCTAssertGreaterThan(more, 10)
+
+        mac.end()
+        pump(0.5)
+        let last = pictures.value.count
+        for _ in 0..<20 {
+            pad.shade.toggle()
+            pump(0.02)
+        }
+        XCTAssertEqual(pictures.value.count, last, "still captures after the end")
+        XCTAssertFalse(keepsAwake())
+
+        mac.begin()
+        mac.end() // before the capture has started
+        mac.encode(kbps: 4000)
+        pump(2)
+        XCTAssertEqual(pictures.value.count, last, "a capture that nobody wants")
+    }
+
+    // Helpers
+
+    private func press(_ code: Int, _ flags: Flags = []) {
+        hands.act(Input(t: "key", k: code, f: flags.rawValue, down: true))
+        hands.act(Input(t: "key", k: code, f: flags.rawValue))
+    }
+
+    private func click(in view: NSView) {
+        let place = point(in: view, 0.5, 0.5)
+        hands.act(Input(t: "down", x: place.x, y: place.y))
+        hands.act(Input(t: "up", x: place.x, y: place.y))
+    }
+
+    /// A place in a view as a fraction of the screen, from its top left corner.
+    private func point(in view: NSView, _ x: Double, _ y: Double) -> (x: Double, y: Double) {
+        let inside = NSPoint(x: view.bounds.width * x, y: view.isFlipped ? view.bounds.height * y : view.bounds.height * (1 - y))
+        let onScreen = Self.window.convertPoint(toScreen: view.convert(inside, to: nil))
+        let screen = NSScreen.screens[0].frame
+        return (onScreen.x / (screen.width - 1), (screen.height - onScreen.y) / (screen.height - 1))
+    }
+
+    private func pump(_ seconds: Double, until done: () -> Bool = { false }) {
+        let end = Date() + seconds
+        while Date() < end, !done() {
+            if let event = NSApp.nextEvent(matching: .any, until: Date() + 0.01, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
+        }
+    }
+
+    private func sentences() throws -> [String] {
+        var folder = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { folder.deleteLastPathComponent() }
+        let lines = try String(contentsOf: folder.appendingPathComponent("test/sentences.txt"), encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(lines.count, 30)
+        return lines.map { $0.precomposedStringWithCanonicalMapping }
+    }
+
+    /// Cuts after each space, as the page does.
+    private func words(_ text: String) -> [String] {
+        var words = [""]
+        for character in text {
+            words[words.count - 1].append(character)
+            if character == " " { words.append("") }
+        }
+        return words.filter { !$0.isEmpty }
+    }
+
+    private func source(_ id: String) -> TISInputSource? {
+        let list = TISCreateInputSourceList([kTISPropertyInputSourceID as String: id] as CFDictionary, true)?.takeRetainedValue()
+        return (list as? [TISInputSource])?.first
+    }
+
+    private func current() -> TISInputSource { TISCopyCurrentKeyboardInputSource().takeRetainedValue() }
+
+    private func name(_ source: TISInputSource) -> String {
+        let id = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)!
+        return Unmanaged<CFString>.fromOpaque(id).takeUnretainedValue() as String
+    }
+
+    private func keepsAwake() -> Bool {
+        var all: Unmanaged<CFDictionary>?
+        IOPMCopyAssertionsByProcess(&all)
+        let mine = (all?.takeRetainedValue() as? [NSNumber: [[String: Any]]])?[NSNumber(value: getpid())] ?? []
+        return mine.contains { $0[kIOPMAssertionTypeKey] as? String == kIOPMAssertionTypePreventUserIdleDisplaySleep }
+    }
+
+    private static func editMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let bar = NSMenu()
+        bar.addItem(withTitle: "App", action: nil, keyEquivalent: "").submenu = NSMenu()
+        bar.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+        return bar
+    }
+}
+
+/// Notes what the mouse does over it.
+private final class Pad: NSView {
+    struct Note {
+        var kind: NSEvent.EventType
+        var x, y: Double // fractions of the screen
+        var clicks = 0
+        var scroll = 0.0
+        var command: Bool
+        var injected: Bool
+    }
+
+    var notes: [Note] = []
+    var shade = false { didSet { needsDisplay = true } }
+
+    private func note(_ event: NSEvent) {
+        guard let source = event.cgEvent else { return }
+        let screen = CGDisplayBounds(CGMainDisplayID())
+        var note = Note(
+            kind: event.type, x: source.location.x / (screen.width - 1), y: source.location.y / (screen.height - 1),
+            command: event.modifierFlags.contains(.command), injected: Injected.made(source))
+        if event.type == .scrollWheel { note.scroll = event.scrollingDeltaY } else { note.clicks = event.clickCount }
+        notes.append(note)
+    }
+
+    override func mouseDown(with event: NSEvent) { note(event) }
+    override func mouseDragged(with event: NSEvent) { note(event) }
+    override func mouseUp(with event: NSEvent) { note(event) }
+    override func rightMouseDown(with event: NSEvent) { note(event) }
+    override func rightMouseUp(with event: NSEvent) { note(event) }
+    override func scrollWheel(with event: NSEvent) { note(event) }
+    override func draw(_ dirty: NSRect) {
+        (shade ? NSColor.white : NSColor.black).setFill()
+        dirty.fill()
+    }
+}
+
+/// A value for several threads.
+private final class Shared<T> {
+    private let lock = NSLock()
+    private var held: T
+    init(_ value: T) { held = value }
+    var value: T { lock.lock(); defer { lock.unlock() }; return held }
+    func change(_ body: (inout T) -> Void) { lock.lock(); defer { lock.unlock() }; body(&held) }
+}

@@ -4,6 +4,9 @@ name: check
 on: push
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   mac:
@@ -24,9 +27,12 @@ jobs:
         run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - name: What is installed here
         run: sw_vers && swift --version && go version
-      - name: Test the Mac app
-        run: swift test --package-path mac
       - name: Test the network part
         run: go test ./...
       - name: Build the Mac app
         run: mac/build.sh
+      - name: Test the Mac app, with the screen, keyboard and pointer of this Mac
+        run: swift test --package-path mac
+        env:
+          CAYHB_LIVE: 1
+          CAYHB_HELPER: ${{ github.workspace }}/build/cayhb-remote.app/Contents/MacOS/cayhb-helper

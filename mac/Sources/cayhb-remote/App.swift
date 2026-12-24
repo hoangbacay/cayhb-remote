@@ -62,6 +62,6 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let folder = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("cayhb-remote")
         try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        return folder.resolvingSymlinksInPath()
+        return folder
     }
 }
