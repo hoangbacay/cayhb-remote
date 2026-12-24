@@ -134,7 +134,7 @@ final class Encoder {
         if let session { VTCompressionSessionInvalidate(session) }
         session = nil
         number += 1
-        (inside, late, whole, left) = (0, false, true, 0)
+        (inside, late, whole) = (0, false, true)
     }
 
     private static func picture(_ sample: CMSampleBuffer) -> VideoFrame? {

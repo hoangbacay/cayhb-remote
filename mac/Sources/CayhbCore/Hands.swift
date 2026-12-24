@@ -46,7 +46,7 @@ final class Hands {
     private var button: Button?
     private var x = -1.0, y = -1.0 // unknown
     private var clicks = 0
-    private var clicked = (time: -Double.infinity, x: 0.0, y: 0.0)
+    private var clicked = (button: Button.left, time: -Double.infinity, x: 0.0, y: 0.0)
 
     init(machine: Machine, lock: Lock, now: @escaping () -> Double) {
         (self.machine, self.lock, self.now) = (machine, lock, now)
@@ -110,10 +110,10 @@ final class Hands {
 
     private func press(_ button: Button, _ flags: Flags) {
         let time = now()
-        let again = time - clicked.time < Self.clickTime
+        let again = button == clicked.button && time - clicked.time < Self.clickTime
             && abs(x - clicked.x) < Self.clickDistance && abs(y - clicked.y) < Self.clickDistance
         clicks = again ? clicks + 1 : 1
-        clicked = (time, x, y)
+        clicked = (button, time, x, y)
         if lock.act({ machine.button(button, down: true, x: x, y: y, clicks: clicks, flags: flags) }) { self.button = button }
     }
 
