@@ -1,59 +1,62 @@
-# Bàn giao phát triển cayhb-remote
+# Bàn giao cayhb-remote
 
-**Ngày 24/12/2026 · Tạm dừng · Chưa có bản chạy hoàn chỉnh**
+**Cập nhật 24/12/2026 · Bản thử · Chưa chạy trên MacBook và iPhone thật, chưa ra Internet**
 
-Mục tiêu là xem và điều khiển màn hình chính của MacBook từ Safari trên iPhone, trình duyệt Windows hoặc Mac khác. Ưu tiên phản hồi chuột, gõ tiếng Việt chính xác và tải thấp trên Intel. Mã nguồn công khai, chưa triển khai dịch vụ điều khiển.
+Mục tiêu: chủ máy dùng Safari trên iPhone để xem và điều khiển MacBook của mình, gõ đúng tiếng Việt, phản hồi nhanh, không ai khác vào được.
 
-**Đọc trước:** yêu cầu bắt buộc của chủ dự án và kết quả kiểm chứng mới nhất nằm trong [CLAUDE.md](CLAUDE.md).
+Đọc theo thứ tự: [yêu cầu bắt buộc và kết quả kiểm chứng](CLAUDE.md), [thiết kế đã duyệt](docs/superpowers/specs/2026-12-24-iphone-browser-remote-design.md), [kế hoạch](docs/superpowers/plans/2026-12-24-iphone-browser-remote.md), [những điều Claude tự quyết khi làm](docs/superpowers/plans/2026-12-24-decisions.md).
 
-## Tiếp tục trên máy khác
+## Ranh giới đang có hiệu lực
 
-1. Đăng nhập GitHub bằng tài khoản có quyền ghi. Đọc báo cáo này trước khi sửa mã.
-2. Mở [nhánh bản nháp](https://github.com/hoangbacay/cayhb-remote/tree/wip/browser-host) trên GitHub. Có thể nhấn phím `.` để sửa trực tuyến. Cần macOS để biên dịch và thử phần Swift.
-3. Nếu cần chạy kiểm thử trên máy phát triển, lấy một nhánh nông và tạo nhánh làm việc riêng.
+- **Chưa mở ra Internet, chưa cấp quyền và chưa chạy trên máy thật của chủ dự án.** Mỗi việc này cần chủ dự án đồng ý riêng.
+- Không chuyển tiếp trực tiếp cổng 8787 ra mạng.
+- Không ghi mã, khóa, màn hình hay chữ gõ vào nhật ký. Không đưa dữ liệu của máy lên GitHub.
+- Tự viết mã, giấy phép MIT thuộc hoangbacay. Chỉ tham khảo ý tưởng từ [Tailview](https://github.com/Stoffbergie/tailview), [TailRemote](https://github.com/LewisOrton/tailremote) và [CrossDesk](https://github.com/kunkundi/crossdesk), không sao chép mã.
+- Quyền điều khiển cho phép làm mọi việc trong phiên macOS, kể cả Terminal. Chỉ cấp cho người tin cậy.
+
+## Mã nằm ở đâu
+
+| Vị trí | Việc của nó |
+| --- | --- |
+| `mac/Sources/CayhbCore` | Chốt cuối, luật của phiên, ống dẫn, tách chữ thành phím. Không gọi hệ thống nên thử được trên Linux |
+| `mac/Sources/CayhbMac` | Chụp và nén màn hình, phím, chuột, bộ gõ, giữ máy thức, chạy phần mạng trong hộp cát |
+| `mac/Sources/cayhb-remote` | Menu, cửa sổ duyệt thiết bị, dải đỏ có nút Dừng |
+| `internal/gate` | Quyết định ai được vào: mã 10 số, 6 số xác nhận, Face ID, phiên |
+| `internal/device`, `internal/passkey`, `internal/limit` | Danh sách thiết bị đã nhớ, kiểm tra chữ ký Face ID, hạn mức thử |
+| `internal/stream` | Hình và lệnh qua WebRTC, tự chỉnh độ nét theo mạng, lệnh đến đúng một lần |
+| `internal/page` | Trang web và các lời gọi của nó. Giao diện nằm trong `internal/page/static` |
+| `internal/helper`, `cmd/cayhb-helper` | Ghép các phần trên thành tiến trình phần mạng |
+| `internal/link` | Ống dẫn giữa hai phần. Bài thử Go và Swift dùng chung dữ liệu mẫu |
+
+Bản nháp cũ dùng Node và JPEG còn ở [wip/browser-host](https://github.com/hoangbacay/cayhb-remote/tree/wip/browser-host). Không dùng nó để điều khiển máy: có bốn lỗi đăng nhập và gõ sai khi Mac bật Telex.
+
+## Kiểm tra
 
 ```sh
-git clone --depth 1 --branch wip/browser-host https://github.com/hoangbacay/cayhb-remote.git
-cd cayhb-remote
-git switch -c dev/input-and-tests
-npm ci --ignore-scripts
-node --check server.js
-node --check devices.js
-node --check client.js
-swiftc -swift-version 5 -target x86_64-apple-macos13.0 -typecheck Host.swift
+go vet ./... && go test -race ./...   # phần mạng
+node --test test/*.test.mjs           # gõ chữ, cử chỉ, phím của trang
+node test/e2e.mjs                     # 17 tình huống trọn luồng, cần Playwright, Chromium và ffmpeg
+swift test --package-path mac         # ứng dụng Mac
+mac/build.sh                          # dựng build/cayhb-remote.app cho Intel, macOS 13
 ```
 
-Dùng Node.js 22 trở lên, npm và Xcode Command Line Tools có SDK phù hợp. Các lệnh trên chỉ kiểm tra cú pháp và kiểu. **Chưa chạy npm start, chưa bật tunnel và chưa cấp quyền trên máy thật** cho tới khi hoàn tất kiểm thử xác thực với host giả. Không dùng nhánh nháp để điều khiển máy chứa dữ liệu thật.
+Mỗi lần đẩy mã, [GitHub](.github/workflows/check.yml) chạy lại các bài trên máy của họ, quét lỗ hổng của thư viện, và thử thật với màn hình, phím và chuột của Mac ảo. Phần thử thật chỉ chạy khi có biến `CAYHB_LIVE`. **Đừng đặt biến đó trên máy đang dùng**: bài thử sẽ gõ và bấm lung tung.
 
-## Phạm vi đã thống nhất
+## Giới hạn đã biết
 
-- Nhắm macOS Ventura 13 trên Intel trước. Phiên bản thực, RAM, tình trạng pin, khả năng chạy khi gập nắp chưa xác minh.
-- Thiết bị xem chỉ cần trình duyệt, dùng được qua Wi-Fi và 4G/5G, không cần mua tên miền. Đề xuất thử [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) ở máy chủ để có HTTPS ổn định. Chưa cấu hình. Khi bật, trang đăng nhập có thể được truy cập từ Internet.
-- Thiết bị lạ cần mã một lần cùng xác nhận trực tiếp trên Mac. Chủ máy được chọn cho phép một lần hoặc tin cậy trình duyệt đó. Mỗi lần quay lại vẫn phải chứng minh có khóa thiết bị và nhập mật khẩu riêng. Cần thu hồi được từng thiết bị.
-- Mục tiêu cuối là truy cập khi Mac đang bật, đã đăng nhập và còn thức. Chưa có cơ chế tự chạy khi đăng nhập. Không hứa mở khóa FileVault sau khi khởi động lại.
-- Tự viết mã, MIT thuộc hoangbacay. Chỉ tham khảo ý tưởng từ [Tailview](https://github.com/Stoffbergie/tailview), [TailRemote](https://github.com/LewisOrton/tailremote) và [CrossDesk](https://github.com/kunkundi/crossdesk). Không sao chép mã của các dự án này.
+- Trang chỉ mở được ngay trên máy Mac, tại `http://localhost:8787`. iPhone chưa vào được cho tới khi có bước 2 bên dưới.
+- Safari không giữ cookie an toàn trên địa chỉ không mã hóa `http://localhost` ([lỗi của WebKit](https://bugs.webkit.org/show_bug.cgi?id=281149)). Vì vậy khi thử ngay trên máy Mac, Safari vào được nhưng không nhớ được thiết bị, còn Chrome thì nhớ. Khi trang có địa chỉ mã hóa ở bước 2 thì không còn vướng.
+- Mac đang ngủ thì không gọi dậy được. Trong phiên, Mac được giữ thức.
+- Con trỏ trên iPhone luôn là mũi tên. Chữ đang gõ hiện trên iPhone, kể cả mật khẩu.
+- Hình chụp theo cỡ hiển thị, không theo từng điểm Retina, để máy Intel cũ chạy nhẹ. Phóng to thì chữ kém nét hơn.
+- Chỉ thấy màn hình chính, không có tiếng, không chép được tệp. Nút Chép và Dán làm việc ngay trên Mac. Chữ chép trên iPhone thì dán vào ô gõ được, chữ chép trên Mac thì chưa sang iPhone được. Phím tắt tính theo bàn phím kiểu Mỹ.
+- Mỗi lần dựng lại ứng dụng phải cấp lại hai quyền Ghi màn hình và Trợ năng, vì ứng dụng chỉ được ký riêng cho máy đó.
+- Phần mạng bị nhốt bằng `sandbox-exec`. Apple ghi công cụ này là lỗi thời nhưng macOS 13 tới 15 vẫn có.
 
-## Hiện có gì
+## Việc tiếp theo
 
-| Vị trí | Nội dung | Giới hạn |
-| --- | --- | --- |
-| [Host.swift](Host.swift) trên main | ScreenCaptureKit, JPEG tối đa 1440 px chiều ngang, cấu hình tối đa 30 fps, CGEvent và Unicode | Đã kiểm tra kiểu Swift gồm đích Intel macOS 13. Chưa chạy trên Mac thật |
-| server.js trên nhánh nháp | HTTP cục bộ 127.0.0.1 cổng 8787, WebSocket, duyệt phiên qua Terminal, một người điều khiển | Chưa kiểm thử tích hợp hoặc kiểm toán bảo mật |
-| devices.js | Khóa công khai P-256, thử thách ngẫu nhiên, scrypt với salt riêng | Chưa thử đăng ký, đăng nhập lại, thu hồi hoặc khởi động lại |
-| index.html, style.css, client.js | Giao diện tiếng Việt, IndexedDB, Web Crypto, giải mã JPEG | Thiếu controls.js nên máy chủ chưa khởi động được |
-| package.json và package-lock.json | Node, ws, lệnh build và test dự kiến | Thiếu test.js. Số phiên bản trong package là dự kiến, chưa phát hành |
+Mỗi việc cần chủ dự án đồng ý riêng.
 
-Luồng hiện tại dùng WebSocket và JPEG, chưa có WebRTC hoặc H.264. Swift đọc từng dòng JSON từ stdin, ghi độ dài JPEG 4 byte big-endian rồi ghi ảnh vào stdout. Máy xem gửi ack sau khi vẽ. Cách này giới hạn hàng đợi nhưng mỗi ảnh phải đợi một vòng mạng. Cần đo trước khi chọn cách tối ưu. Chưa có số đo độ trễ, FPS, CPU hoặc kết quả gõ tiếng Việt trên thiết bị thật.
-
-## Thứ tự làm tiếp
-
-1. **Tạo test.js và host giả.** Dùng node:test, tạo registry tạm và giả lập stdin/stdout. Kiểm tra sai Origin, sai mã, mã hết hạn, duyệt sai số, từ chối, hai kết nối đồng thời, phát lại chữ ký, mật khẩu sai, thu hồi trong phiên và mất kết nối. Không cho phép chụp ảnh hoặc chuyển đầu vào trước xác thực. Kiểm tra chặn phiên đăng nhập đang xử lý khi chủ máy bấm dừng.
-2. **Viết controls.js.** client.js cần hàm xuất tên controls(send) trả về hàm reset. Ánh xạ con trỏ theo phần ảnh, tọa độ x và y từ 0 đến 1. Gộp sự kiện move theo nhịp vẽ, giữ đúng thứ tự down/up, hỗ trợ kéo, nhấp phải và cuộn. Gửi reset khi mất focus. Xem Input trong Host.swift để đối chiếu trường dữ liệu. f dùng bit Shift 1, Control 2, Option 4, Command 8.
-3. **Tách nhập chữ và phím tắt.** Dùng sự kiện composition và input để gửi chữ đã ghép dấu theo NFC đúng một lần. Có ô soạn rồi gửi cho iPhone và UniKey. Tránh gửi cả phím vật lý và chữ đã ghép cho cùng thao tác. Thử câu “Tôi đang ở Đà Nẵng, đường Nguyễn Huệ.”, xóa, sửa giữa câu, Enter và tổ hợp phím trên cả ba nền tảng.
-4. **Rà soát bảo mật trước khi mở mạng.** Cô lập phê duyệt khỏi vùng máy khách có thể điều khiển. Kiểm tra thu hồi khóa, giới hạn thử sai, giới hạn tài nguyên và kết thúc tiến trình con khi mất kết nối. Không ghi mật khẩu, mã, khóa riêng, màn hình hoặc nội dung gõ vào log. Không commit dữ liệu thiết bị. Quyền điều khiển cho phép thao tác với cả phiên macOS, kể cả Terminal. Chỉ cấp cho người tin cậy.
-5. **Thử cục bộ trên Mac riêng.** Sau khi các bài kiểm thử đạt, dùng npm run build, npm test và npm start. Xác minh quyền Ghi màn hình và Trợ năng, nhả phím khi rớt mạng, tắt phiên từ Mac, đo CPU, RAM, băng thông và độ trễ. Sau đó mới kiểm tra HTTPS/WSS, Host và Origin qua Funnel với PUBLIC_ORIGIN đúng địa chỉ HTTPS, không có dấu gạch chéo cuối. Không chuyển tiếp trực tiếp cổng 8787 ra mạng.
-6. **Hoàn thiện vận hành và phát hành.** Xác minh tự khởi động sau đăng nhập, nút dừng dễ thấy, tài liệu cài/gỡ, SECURITY.md, CI macOS và ghi chú phát hành. Lần ghi workflow trước nhận HTTP 404, chưa xác định nguyên nhân. Chỉ gắn tag phiên bản sau khi có bản chạy được và nêu rõ giới hạn.
-
-## Câu lệnh giao việc cho phiên Codex mới
-
-> Đọc HANDOFF.md trên main của hoangbacay/cayhb-remote và kiểm tra nhánh wip/browser-host. Tiếp tục từ bản nháp trên nhánh mới, viết kiểm thử xác thực với host giả rồi hoàn thiện controls.js. Giữ mã nguồn công khai, không đưa bí mật lên GitHub, chưa bật truy cập Internet hay điều khiển máy thật. Báo rõ kết quả đã kiểm chứng và phần còn thiếu.
+1. **Chạy trên MacBook thật, vẫn chỉ trong máy.** Cấp hai quyền, thử menu, dải đỏ và nút Dừng, gõ với bộ gõ đang dùng, đo tải CPU, xem màn hình khóa có mở được từ xa không.
+2. **Nhúng Tailscale để iPhone vào được từ xa.** Phải làm cùng lúc: giới hạn số kết nối của người lạ, lấy đúng địa chỉ người gọi sau trạm trung chuyển, nới luật hộp cát vừa đủ, có đường vòng khi hai máy không nối thẳng được. Mac có thể hỏi cho phép nhận kết nối đến, và từ macOS 15 hỏi thêm quyền Mạng nội bộ.
+3. **Thử trên iPhone thật.** Face ID và cookie của Safari, bàn phím tiếng Việt, xoay ngang, 4G/5G.
