@@ -1,0 +1,60 @@
+# Những điều Claude tự quyết khi làm bản thử
+
+Thiết kế và kế hoạch không nói tới những điều này, hoặc nói khác mà khi làm mới thấy không ổn. Chủ dự án sửa được điều nào cũng được. Sáu điều lớn nhất đã có sẵn trong [thiết kế](../specs/2026-12-24-iphone-browser-remote-design.md), mục "Claude tự quyết, chủ máy sửa được".
+
+## Người dùng cảm nhận được
+
+| Quyết định | Vì sao | Nếu sai thì mất gì |
+| --- | --- | --- |
+| Chủ máy có 2 phút để gõ 6 số xác nhận | Bằng các hạn khác trong thiết kế | Phải thêm lại từ đầu |
+| Không xóa được thiết bị đã nhớ trong lúc có phiên, phải Dừng trước | Lúc đó có thể chính người ở xa đang bấm | Thêm một lần bấm |
+| Phần mạng hỏng thì truy cập tắt, không tự chạy lại. Menu báo và chủ máy mở lại ứng dụng | Không để máy tự mở cửa lại khi chủ máy không biết | Đang ở xa thì phải chờ về nhà |
+| Đóng hay tải lại trang là hết phiên ngay. Chuyển sang ứng dụng khác thì giữ phiên 60 giây | Đóng trang là ý muốn thoát | Lỡ tay thì phải quét Face ID lại |
+| Chữ đang gõ dở chỉ sang Mac khi xong từ: sau dấu cách, Enter hoặc khi chạm chỗ khác | Gửi từng chữ cái thì phải xóa đi viết lại liên tục, đó là chỗ dễ sai dấu | Từ cuối hiện trên Mac chậm hơn |
+| Dán nhiều dòng thì thành một dòng | Dấu xuống dòng có thể gửi mất tin nhắn, dấu tab nhảy sang ô khác | Dán đoạn nhiều dòng phải xuống dòng lại |
+| Tắt tự sửa lỗi, tự viết hoa và kiểm tra chính tả trong ô gõ | Gõ gì thì sang đúng cái đó | Không có chữ hoa tự động |
+| Đoạn dài hơn 40 ký tự được gõ theo cụm, mỗi cụm nhiều nhất 20 mã. Chữ ngắn vẫn gõ từng ký tự | Dán đoạn dài nhanh hơn nhiều, nhất là vào ứng dụng nặng | Ứng dụng nào chỉ nhận ký tự đầu của mỗi phím sẽ thiếu chữ khi dán đoạn dài |
+| Không đẩy trước quá 40 phím, sau đó mỗi phím nghỉ 10 phần nghìn giây | Phím đã vào hàng đợi của macOS thì không rút lại được. Nếu hàng dài, chữ vẫn chạy tiếp sau khi bấm Dừng | Xóa hay gõ hơn 40 phím liền một lúc chỉ còn khoảng 100 phím mỗi giây |
+| ⌘, ⌥, ⌃, ⇧ cộng một chữ cái gõ trên iPhone thành phím tắt. Chữ ư tính là W | Bàn phím Telex đổi w thành ư | Phím tắt với phím ư thật sẽ bấm nhầm W |
+| Trong phiên, Mac dùng bố cục phím Latinh mà chủ máy dùng gần nhất, không ép về ABC | macOS chỉ đổi được sang bố cục đã bật sẵn, mà có máy bật U.S. thay cho ABC | Máy chỉ có bố cục khác kiểu Mỹ, như tiếng Pháp, thì phím tắt bấm lệch phím |
+| Thêm phím Enter, giữ phím xóa và mũi tên thì lặp lại | Thiếu thì không bấm được hộp thoại, khó xóa đoạn dài | Không có |
+| Rớt mạng thì chạm vào hình không tính, chữ và phím được giữ lại, gửi đúng một lần khi nối lại | Hình lúc đó đã đứng, bấm là bấm mò | Phím bấm lúc rớt mạng tới trễ, nhiều nhất 60 giây |
+| Lệnh gửi 4 giây chưa có xác nhận thì nối lại | Mạng di động hay chết ngầm | Mạng rất chậm bị nối lại thừa, không mất và không lặp chữ |
+| Hình chụp theo cỡ hiển thị, không theo từng điểm Retina | Ít việc hơn bốn lần cho máy Intel cũ | Phóng to thì chữ kém nét |
+| Hình đứng yên được nén lại thêm 5 lần trong một giây | Chữ nét dần khi mạng yếu | Tốn thêm ít dữ liệu sau mỗi lần đổi hình |
+| Trang không giữ iPhone luôn sáng. iPhone tự khóa màn hình như bình thường | iPhone để quên trên bàn mà vẫn sáng thì ai cầm lên cũng điều khiển được Mac | Chỉ ngồi xem mà không chạm thì iPhone tắt màn hình, quá 60 giây phải quét Face ID lại |
+| Hình hiện ngay khi tới, không để dành | Trễ ít nhất | Mạng chập chờn thì hình kém mượt hơn chút |
+
+## An toàn
+
+| Quyết định | Vì sao | Nếu sai thì mất gì |
+| --- | --- | --- |
+| Nhốt phần mạng trong hộp cát: chỉ đọc ghi thư mục của nó, chỉ dùng cổng 8787 và UDP | Nếu phần mạng bị chiếm, nó không được thừa hưởng quyền xem màn hình và gõ phím của ứng dụng | Apple ghi công cụ này là lỗi thời, sau này có thể phải đổi cách |
+| Phần mạng từ chối chạy nếu cổng của nó mở ra ngoài máy | Không ai vô tình mở nó ra mạng được | Không có |
+| Phần mạng không nghe cổng 5353, tức tên máy trong mạng nội bộ | Cổng này nhận gói tin của mọi máy cùng Wi-Fi, mà bản này không cần | Nếu tường lửa của Mac chặn hết gói tin đến thì hai máy khó nối thẳng. Xem lại khi làm Tailscale |
+| Yêu cầu lạ hay đã hủy đều nhận cùng một câu trả lời là bị từ chối | Người lạ không dò được gì | Không có |
+| Ứng dụng Mac ngừng đọc ống dẫn thì phần mạng tự tắt | Thà dừng còn hơn chạy khi không ai canh | Phải bật lại |
+
+## Bên trong
+
+| Quyết định | Vì sao | Nếu sai thì mất gì |
+| --- | --- | --- |
+| Tự viết phần đo tốc độ mạng thay cho phần có sẵn của thư viện | Phần có sẵn hạ độ nét xuống đáy khi màn hình đứng yên, mất khoảng 36 giây mới nét lại | Khoảng 150 dòng phải tự trông. Quay lại phần có sẵn được |
+| Hạ mức nén thì báo Mac ngay, tăng thì nhiều nhất 2 lần mỗi giây | Hạ chậm là hình trễ | Bộ nén phải chỉnh thêm vài lần |
+| Hình không gửi kịp thì bỏ và xin hình đầy đủ. Mức 0 nghĩa là ngừng nén, cả khi iPhone rớt | Không để hình cũ xếp hàng | Không có |
+| Một bộ đếm lệnh dùng cho cả phiên, kiểm tra và giao lệnh làm một lần. Lệnh rê chuột có số thứ tự | Nối lại mạng không lặp chữ, rê cũ không chen sau cú bấm | Lặp chữ sau khi rớt mạng |
+| Trang chờ nhiều nhất 0,3 giây để biết địa chỉ mạng của nó | Có trình duyệt mất tới 10 giây | Khi thêm máy chủ dò địa chỉ, câu trả lời chậm có thể bị lỡ. Xem lại lúc đó |
+| Tách thêm một phần lõi không gọi hệ thống, tách trang thành chín tệp nhỏ | Thử được trên Linux, mỗi phần một việc | Nhiều tệp hơn |
+| Vài hàm nội bộ đổi tên hoặc cách gọi so với kế hoạch | Khi viết bài thử mới thấy cách cũ có kẽ hở | Không có |
+
+## Cách làm và cách thử
+
+| Quyết định | Vì sao | Nếu sai thì mất gì |
+| --- | --- | --- |
+| Không dừng lại xin duyệt bản kế hoạch | Chủ dự án đã duyệt cả thiết kế và việc làm bản thử trong một câu | Chủ dự án chỉ thấy kế hoạch khi đọc báo cáo |
+| Trang và 17 tình huống trọn luồng làm cùng lúc, máy Mac ảo chạy sớm hơn kế hoạch | Không có trình duyệt thì không thử được trang, không có Mac thì không biên dịch được phần Mac | Không có |
+| Khóa Face ID giả chỉ nằm trong phần bài thử | Không bao giờ lọt vào chương trình thật | Không có |
+| Bài đo bộ nén lấy trung vị của 30 hình | Mac ảo có lần đứng 15 giây ở một hình, chưa rõ vì sao | Nếu Mac thật cũng thỉnh thoảng đứng hình thì chỉ lúc dùng thật mới thấy |
+| Bài thử tự tắt phần mạng để xem ứng dụng có báo mất không | Ứng dụng thật luôn giữ phần mạng tới khi thoát, không nên thêm mã chỉ để thử | Không có |
+| Địa chỉ của trang đổi được lúc dựng phần mạng, không đổi được lúc chạy | Safari chỉ giữ cookie của thiết bị đã nhớ khi trang có mã hóa, nên bài thử iPhone cần địa chỉ khác | Không có |
+| Thử bàn phím iPhone bằng bài thử giao diện của Xcode trên iPhone giả lập | Công cụ điều khiển Safari không chạm được vào bàn phím của iOS | Mỗi lần đẩy mã thêm khoảng 15 phút máy của GitHub |
