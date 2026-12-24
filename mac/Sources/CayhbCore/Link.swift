@@ -88,7 +88,7 @@ public struct Input: Codable, Equatable {
 }
 
 /// One encoded picture with start codes. micros is when the screen was captured.
-public struct Picture: Equatable {
+public struct VideoFrame: Equatable {
     public var key: Bool
     public var micros: UInt64
     public var data: Data
@@ -113,7 +113,7 @@ func frame(_ message: Message) throws -> Data {
     return Data([jsonKind]) + bigEndian(UInt32(body.count)) + body
 }
 
-func frame(_ picture: Picture) -> Data {
+func frame(_ picture: VideoFrame) -> Data {
     var out = Data(capacity: 14 + picture.data.count)
     out.append(pictureKind)
     out.append(bigEndian(UInt32(9 + picture.data.count)))
@@ -175,7 +175,7 @@ public final class Outbox {
     }
 
     /// Returns false if the picture was dropped, because too many are waiting.
-    public func send(_ picture: Picture) -> Bool {
+    public func send(_ picture: VideoFrame) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard pictures < Self.mostPictures else { return false }

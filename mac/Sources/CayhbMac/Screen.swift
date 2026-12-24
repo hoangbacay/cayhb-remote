@@ -9,14 +9,14 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
 
     private let queue = DispatchQueue(label: "cayhb.screen", qos: .userInteractive)
     private lazy var encoder = Encoder(queue: queue) { [unowned self] in show($0) }
-    private var show: (Picture) -> Void = { _ in }
+    private var show: (VideoFrame) -> Void = { _ in }
     private var stopped: () -> Void = {}
     private var number = 0 // of the capture, to notice that it is not wanted any more
     private var running = false
     private var stream: SCStream?
 
     /// stopped is called when the owner ends the capture with a button of the system.
-    func connect(show: @escaping (Picture) -> Void, stopped: @escaping () -> Void) {
+    func connect(show: @escaping (VideoFrame) -> Void, stopped: @escaping () -> Void) {
         queue.sync { (self.show, self.stopped) = (show, stopped) }
     }
 

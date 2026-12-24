@@ -10,7 +10,7 @@ final class Encoder {
     private static let pause = 0.2 // seconds between those
 
     private let queue: DispatchQueue
-    private let deliver: (Picture) -> Void
+    private let deliver: (VideoFrame) -> Void
 
     private var session: VTCompressionSession?
     private var number = 0 // of the session, to ignore what comes out of an old one
@@ -24,7 +24,7 @@ final class Encoder {
     private var left = 0 // repeats
     private var clock = CMTime.zero
 
-    init(queue: DispatchQueue, deliver: @escaping (Picture) -> Void) {
+    init(queue: DispatchQueue, deliver: @escaping (VideoFrame) -> Void) {
         self.queue = queue
         self.deliver = deliver
     }
@@ -137,14 +137,14 @@ final class Encoder {
         (inside, late, whole, left) = (0, false, true, 0)
     }
 
-    private static func picture(_ sample: CMSampleBuffer) -> Picture? {
+    private static func picture(_ sample: CMSampleBuffer) -> VideoFrame? {
         guard let format = CMSampleBufferGetFormatDescription(sample),
               let units = try? CMSampleBufferGetDataBuffer(sample)?.dataBytes() else { return nil }
         let notes = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]]
         let whole = notes?.first?[kCMSampleAttachmentKey_NotSync] as? Bool != true
         guard let data = annexB(units, before: whole ? parameterSets(format) : []) else { return nil }
         let time = CMTimeConvertScale(CMSampleBufferGetPresentationTimeStamp(sample), timescale: 1_000_000, method: .default)
-        return Picture(key: whole, micros: UInt64(time.value), data: data)
+        return VideoFrame(key: whole, micros: UInt64(time.value), data: data)
     }
 
     private static func parameterSets(_ format: CMFormatDescription) -> [Data] {

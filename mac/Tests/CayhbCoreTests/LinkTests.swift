@@ -50,8 +50,8 @@ final class LinkTests: XCTestCase {
             Message("pointer", x: 0.5, y: 0.25),
             Message("access"),
         ] { out.append(try frame(m)) }
-        out.append(frame(Picture(key: true, micros: 1_234_567, data: Data([0, 0, 0, 1, 0x65, 0xff]))))
-        out.append(frame(Picture(key: false, micros: 1_267_900, data: Data([0, 0, 0, 1, 0x41, 0x00]))))
+        out.append(frame(VideoFrame(key: true, micros: 1_234_567, data: Data([0, 0, 0, 1, 0x65, 0xff]))))
+        out.append(frame(VideoFrame(key: false, micros: 1_267_900, data: Data([0, 0, 0, 1, 0x41, 0x00]))))
         XCTAssertEqual(out, try shared("from-mac.bin"))
     }
 
@@ -85,7 +85,7 @@ final class LinkTests: XCTestCase {
     func testOutboxNeverMakesTheCameraWait() throws {
         let pipe = Pipe() // nobody reads
         let outbox = Outbox(pipe.fileHandleForWriting) {}
-        let big = Picture(key: false, micros: 0, data: Data(count: 1 << 20))
+        let big = VideoFrame(key: false, micros: 0, data: Data(count: 1 << 20))
         let start = Date()
         var taken = 0
         for _ in 0..<50 where outbox.send(big) { taken += 1 }

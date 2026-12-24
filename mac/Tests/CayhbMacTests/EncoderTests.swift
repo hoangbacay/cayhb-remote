@@ -6,7 +6,7 @@ import XCTest
 final class EncoderTests: XCTestCase {
     private let queue = DispatchQueue(label: "test")
     private var encoder: Encoder!
-    private var pictures: [Picture] = [] // only on the queue
+    private var pictures: [VideoFrame] = [] // only on the queue
 
     override func setUp() {
         pictures = []
@@ -38,12 +38,12 @@ final class EncoderTests: XCTestCase {
     }
 
     /// Kinds of the units in a picture: 7 and 8 describe the video, 5 is a whole picture, 1 builds on earlier ones.
-    private func kinds(_ picture: Picture) -> [UInt8] {
+    private func kinds(_ picture: VideoFrame) -> [UInt8] {
         let bytes = [UInt8](picture.data)
         return bytes.indices.dropFirst(4).filter { bytes[$0 - 4..<$0].elementsEqual([0, 0, 0, 1]) }.map { bytes[$0] & 31 }
     }
 
-    private func wait(for count: Int, _ line: UInt = #line) -> [Picture] {
+    private func wait(for count: Int, _ line: UInt = #line) -> [VideoFrame] {
         let end = Date() + 5
         while queue.sync(execute: { pictures.count }) < count && Date() < end { Thread.sleep(forTimeInterval: 0.005) }
         let got = queue.sync { pictures }
