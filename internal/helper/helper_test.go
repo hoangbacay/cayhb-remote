@@ -372,8 +372,8 @@ func TestOnlyListensOnThisMac(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, _ := io.Pipe()
-	if err := Run(t.Context(), Config{Dir: t.TempDir(), Origin: origin, Listener: ln, Log: io.Discard}, r, io.Discard); err == nil {
+	in := strings.NewReader("") // it would end by itself, without an error
+	if err := Run(t.Context(), Config{Dir: t.TempDir(), Origin: origin, Listener: ln, Log: io.Discard}, in, io.Discard); err == nil {
 		t.Fatal("served the whole network")
 	}
 }

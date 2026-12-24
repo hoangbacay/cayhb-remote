@@ -37,14 +37,6 @@ export class Typist {
     this.#follow(want, want.length)
   }
 
-  // Finish the line and press Return. The field starts afresh.
-  enter(value) {
-    this.flush(value)
-    this.#send({ t: 'key', k: 36, down: true })
-    this.#send({ t: 'key', k: 36 })
-    this.reset()
-  }
-
   // The caret on the Mac moved, so the text there is out of reach.
   reset() {
     this.#sent = []

@@ -1,0 +1,233 @@
+import { call } from './call.js'
+import { COMMAND, KEYS, keyFor } from './keys.js'
+import { Line } from './line.js'
+import { Trackpad } from './touch.js'
+import { Typist } from './typing.js'
+import { Wire } from './wire.js'
+
+const REPEAT_AFTER = 400
+const REPEAT_EVERY = 60
+const NAP = 2_000 // ms away from the page after which the connection is made anew
+const LOW = 240 // CSS pixels; less is left when the phone lies sideways with its keyboard open
+
+const $ = id => document.getElementById(id)
+
+// Shows the Mac and passes on what the person does, until the session is over.
+export function control(token, over) {
+  const view = $('control')
+  const glass = $('glass')
+  const video = $('screen')
+  const pointer = $('pointer')
+  const field = $('text')
+  const flagKeys = view.querySelectorAll('[data-flag]')
+
+  const listeners = new AbortController()
+  const on = (target, type, fn) => target.addEventListener(type, fn, { signal: listeners.signal, passive: false })
+
+  const wire = new Wire()
+  const typist = new Typist(m => wire.send(m))
+  const pad = new Trackpad({
+    send: act,
+    later: (fn, ms) => {
+      const timer = setTimeout(() => { fn(); draw() }, ms)
+      return () => clearTimeout(timer)
+    },
+  })
+  let screen = { w: 16, h: 10 } // until the Mac says it
+  let flags = 0 // Command and the like, held for one key
+  let works = false
+  let away = 0
+  let repeating
+
+  const line = new Line(token, wire, {
+    picture(stream) {
+      video.srcObject = stream
+      video.play().catch(() => {}) // a saving iPhone waits for the first touch
+    },
+    message(m) {
+      if (m.t === 'screen') {
+        screen = { w: m.w, h: m.h }
+        layout()
+      } else if (m.t === 'pointer') {
+        pad.place(m.x ?? 0, m.y ?? 0)
+        draw()
+      }
+    },
+    works(yes) {
+      works = yes
+      if (!yes) pad.cancel()
+      video.classList.toggle('old', !yes)
+      $('state').textContent = yes ? '' : 'Đang nối lại…'
+    },
+    over: end,
+  })
+
+  // Text. The field on the phone and the text before the caret on the Mac belong together only
+  // until something else moves that caret.
+
+  function finish() {
+    typist.flush(field.value)
+    typist.reset()
+    field.value = ''
+  }
+
+  on(field, 'input', () => {
+    const key = flags && keyFor(field.value)
+    if (key) {
+      field.value = ''
+      press(key.k, key.f | takeFlags())
+    } else {
+      takeFlags()
+      typist.input(field.value)
+    }
+  })
+  on(field, 'blur', () => typist.flush(field.value))
+  on(field, 'paste', e => {
+    e.preventDefault() // the browser would glue the lines together
+    const text = e.clipboardData.getData('text/plain').replace(/\s*[\r\n]+\s*/g, ' ')
+    field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end')
+    typist.input(field.value)
+  })
+  on($('typing'), 'submit', e => {
+    e.preventDefault()
+    press(KEYS.return, takeFlags())
+  })
+
+  // Keys
+
+  function press(k, f) {
+    finish()
+    wire.send({ t: 'key', k, f, down: true })
+    wire.send({ t: 'key', k, f })
+  }
+
+  function setFlags(value) {
+    flags = value
+    for (const key of flagKeys) key.setAttribute('aria-pressed', String(Boolean(flags & key.dataset.flag)))
+  }
+
+  function takeFlags() {
+    const taken = flags
+    if (taken) setFlags(0)
+    return taken
+  }
+
+  // Returns how to press the same key again.
+  function tap({ key, flag, command }) {
+    if (flag) {
+      finish() // or the phone's keyboard would mix the shortcut into the word
+      setFlags(flags ^ flag)
+      return
+    }
+    const f = command ? COMMAND : flags
+    setFlags(0)
+    const again = () => press(command ? keyFor(command).k : KEYS[key], f)
+    again()
+    return again
+  }
+
+  const keyAt = e => e.target.closest('#keys button:not(#leave)')
+  const rest = () => clearTimeout(repeating)
+
+  on($('keys'), 'touchstart', e => {
+    const key = keyAt(e)
+    if (!key) return
+    e.preventDefault() // keeps the phone's keyboard open
+    rest()
+    const again = tap(key.dataset)
+    if (!('repeat' in key.dataset)) return
+    const next = () => {
+      again()
+      repeating = setTimeout(next, REPEAT_EVERY)
+    }
+    repeating = setTimeout(next, REPEAT_AFTER)
+  })
+  on($('keys'), 'touchend', rest)
+  on($('keys'), 'touchcancel', rest)
+  on($('keys'), 'click', e => keyAt(e) && tap(keyAt(e).dataset)) // VoiceOver or a mouse
+
+  on($('leave'), 'click', async () => {
+    finish()
+    await line.settle(500)
+    line.close()
+    await call('leave', { token }).catch(() => {}) // without a network the Mac ends it by itself
+    end()
+  })
+
+  // Picture and pointer
+
+  function act(m, sure) {
+    if (m.t === 'down') finish()
+    if (flags && (m.t === 'down' || m.t === 'up')) m = { ...m, f: flags }
+    wire.send(m, sure)
+    if (m.t === 'up') takeFlags()
+  }
+
+  function draw() {
+    const { x, y, scale, left, top, width, height, holding } = pad.state
+    video.style.width = `${width}px`
+    video.style.height = `${height}px`
+    video.style.transform = `translate(${left}px, ${top}px) scale(${scale})`
+    pointer.style.transform = `translate(${left + x * width * scale}px, ${top + y * height * scale}px)`
+    pointer.classList.toggle('holding', holding)
+  }
+
+  function layout() {
+    // Only this part of the page is not covered by the phone's keyboard.
+    const { height, offsetTop } = visualViewport
+    view.style.height = `${height}px`
+    view.style.transform = `translateY(${offsetTop}px)`
+    view.classList.toggle('low', height < LOW)
+    pad.layout({ view: { w: glass.clientWidth, h: glass.clientHeight }, screen })
+    draw()
+  }
+
+  const touch = (type, fn) => on(glass, type, e => {
+    if (e.cancelable) e.preventDefault()
+    if (works) fn(Array.from(e.changedTouches, t => ({ id: t.identifier, x: t.clientX, y: t.clientY })), e.timeStamp)
+    draw()
+  })
+  touch('touchstart', (points, t) => pad.start(points, t))
+  touch('touchmove', (points, t) => pad.move(points, t))
+  touch('touchend', (points, t) => {
+    pad.end(points, t)
+    if (video.paused) video.play().catch(() => {})
+  })
+  touch('touchcancel', () => pad.cancel())
+
+  on(visualViewport, 'resize', layout)
+  on(visualViewport, 'scroll', layout)
+
+  // The phone may freeze the page as soon as it is out of sight.
+  on(document, 'visibilitychange', () => {
+    if (document.hidden) {
+      away = Date.now()
+      rest()
+      pad.cancel()
+      typist.flush(field.value)
+    } else if (Date.now() - away > NAP) {
+      line.renew()
+    }
+  })
+  on(window, 'pagehide', () => {
+    call('leave', { token }, { keepalive: true }).catch(() => {})
+    end()
+  })
+
+  function end(reason) {
+    if (listeners.signal.aborted) return
+    listeners.abort()
+    line.close()
+    rest()
+    setFlags(0)
+    video.srcObject = null
+    field.value = ''
+    field.blur()
+    view.hidden = true
+    over(reason)
+  }
+
+  $('state').textContent = 'Đang nối tới MacBook…'
+  view.hidden = false
+  layout()
+}
