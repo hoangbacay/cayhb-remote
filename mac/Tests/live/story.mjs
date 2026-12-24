@@ -68,6 +68,9 @@ class Safari {
     const { sessionId } = await this.#send('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } })
     this.path = `/session/${sessionId}`
     await this.#send('POST', `${this.path}/window/rect`, { x: 480, y: 30, width: 540, height: 700 })
+    await this.load()
+  }
+  async load() {
     await this.#send('POST', `${this.path}/url`, { url: site })
     // Lets a test send any action over the connection of the page, as a phone that means harm could.
     await this.run(async () => {
@@ -102,6 +105,26 @@ class Safari {
   sees(title) {
     return until(`Safari shows “${title}”`, async () => (await this.heading()) === title)
   }
+  controls() {
+    return until('Safari controls', () => this.run(() => !document.getElementById('control').hidden))
+  }
+  enter(code) {
+    return this.run(code => {
+      document.getElementById('code').value = code
+      document.getElementById('stranger').requestSubmit()
+    }, code)
+  }
+  // A real click, because Face ID needs one.
+  async click(id) {
+    const [element] = Object.values(await this.#send('POST', `${this.path}/element`, { using: 'css selector', value: `#${id}` }))
+    await this.#send('POST', `${this.path}/element/${element}/click`, {})
+  }
+  // Pretends to have Face ID and that it always sees the right face.
+  faceId() {
+    return this.#send('POST', `${this.path}/webauthn/authenticator`, {
+      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
+    })
+  }
   async close() {
     await this.#send('DELETE', this.path).catch(() => {})
     this.driver.kill()
@@ -118,6 +141,17 @@ async function start() {
 }
 const gone = () => until('nothing answers', () => fetch(site).then(() => false, () => true))
 
+// Safari enters the code from the Mac. Returns the six digits that the owner is asked for then.
+async function ask() {
+  hand('menu', app.pid, 'Thêm thiết bị…')
+  const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
+  shot('ma')
+  await safari.enter(code)
+  await safari.sees('Gõ 6 số này trên MacBook')
+  await until('the question', () => hand('texts', app.pid).includes('“iPhone” muốn điều khiển máy này'))
+  return (await safari.run(() => document.getElementById('digits').textContent)).replace(' ', '')
+}
+
 before(async () => {
   execFileSync('swiftc', ['-O', join(root, 'mac/Tests/live/hand.swift'), '-o', tool], { stdio: 'inherit' })
   await start()
@@ -133,22 +167,12 @@ after(async () => {
 })
 
 test('tắt sẵn, bật và thêm thiết bị từ menu, sai số thì chưa vào được', async () => {
-  const enter = code => safari.run(code => {
-    document.getElementById('code').value = code
-    document.getElementById('stranger').requestSubmit()
-  }, code)
   // A stranger does not learn whether access is on.
   await safari.sees('Thiết bị này chưa được phép')
-  await enter('1234567890')
+  await safari.enter('1234567890')
   await until('the refusal', () => safari.run(() => document.getElementById('notice').textContent.startsWith('Mã không đúng')))
   hand('menu', app.pid, 'Bật điều khiển từ xa')
-  hand('menu', app.pid, 'Thêm thiết bị…')
-  const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
-  shot('ma')
-  await enter(code)
-  await safari.sees('Gõ 6 số này trên MacBook')
-  const digits = (await safari.run(() => document.getElementById('digits').textContent)).replace(' ', '')
-  await until('the question', () => hand('texts', app.pid).includes('“iPhone” muốn điều khiển máy này'))
+  const digits = await ask()
   hand('type', digits === '000000' ? '111111' : '000000')
   hand('press', app.pid, 'Chỉ lần này')
   await until('the refusal', () => hand('texts', app.pid).includes('Số chưa đúng'))
@@ -156,7 +180,7 @@ test('tắt sẵn, bật và thêm thiết bị từ menu, sai số thì chưa v
   assert.equal(await safari.heading(), 'Gõ 6 số này trên MacBook')
   hand('type', digits)
   hand('press', app.pid, 'Chỉ lần này')
-  await until('Safari controls', () => safari.run(() => !document.getElementById('control').hidden))
+  await safari.controls()
 })
 
 test('Safari thấy đúng màn hình của Mac', async () => {
@@ -292,6 +316,27 @@ test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
   })
   await pause(500)
   assert.equal(field.text, before)
+})
+
+test('nhớ thiết bị bằng Face ID giả của Safari', async t => {
+  try {
+    await safari.faceId()
+  } catch (e) {
+    return t.skip(`Safari here cannot pretend to have Face ID: ${e.message}`)
+  }
+  hand('menu', app.pid, 'Bật điều khiển từ xa')
+  hand('type', await ask())
+  hand('press', app.pid, 'Nhớ thiết bị này')
+  await safari.sees('MacBook đã cho phép')
+  await safari.click('make')
+  await safari.controls().catch(async e => {
+    console.log('TEMP the page says:', await safari.run(() => document.getElementById('notice').textContent))
+    throw e
+  })
+  shot('nho')
+  await safari.load()
+  await pause(2000)
+  console.log('TEMP Safari comes back and sees:', await safari.heading())
 })
 
 test('thoát ứng dụng, hay ứng dụng bị tắt ngang, thì phần mạng cũng hết', async () => {
