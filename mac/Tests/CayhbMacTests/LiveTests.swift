@@ -257,6 +257,12 @@ final class LiveTests: XCTestCase {
         for _ in 0..<10 { hands.act(Input(t: "wheel", x: 0, y: 2.5)) }
         pump(2) { pad.notes.reduce(0) { $0 + $1.scroll } <= -25 }
         XCTAssertEqual(pad.notes.reduce(0) { $0 + $1.scroll }, -25, accuracy: 0.01, "shows what is further down")
+
+        pad.notes = []
+        for t in ["down", "up"] { hands.act(Input(t: t, x: b.x, y: b.y, f: 8)) }
+        hands.act(Input(t: "wheel", x: 0, y: 20))
+        pump(2) { pad.notes.last?.kind == .scrollWheel }
+        XCTAssertEqual(pad.notes.map(\.command), [true, true, false], "Command and scrolling would zoom")
     }
 
     func testTheOwnersOwnClicksAreNotMistaken() {
