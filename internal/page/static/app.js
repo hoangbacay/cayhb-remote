@@ -60,7 +60,8 @@ function when(target, type, button, run) {
     e.preventDefault()
     if (button.disabled) return
     button.disabled = true
-    await run(++turn).finally(() => (button.disabled = false))
+    turn++
+    await run().finally(() => (button.disabled = false))
   })
 }
 
@@ -79,20 +80,20 @@ when($('login'), 'click', $('login'), async () => {
   }
 })
 
-when($('stranger'), 'submit', $('stranger').querySelector('button'), async mine => {
+when($('stranger'), 'submit', $('stranger').querySelector('button'), async () => {
   try {
     const { ticket, digits } = await call('code', { code: $('code').value.replace(/\D/g, ''), name: $('name').value })
     $('code').value = ''
     $('digits').textContent = `${digits.slice(0, 3)} ${digits.slice(3)}`
     show('matching')
-    await decision(mine, ticket)
+    await decision(ticket)
   } catch (e) {
     show('stranger', words(e, 'Mã không đúng hoặc đã hết hạn. Xem lại mã trên MacBook.'))
   }
 })
 
 // Waits for the owner, who answers on the Mac.
-async function decision(mine, ticket) {
+async function decision(ticket) {
   for (const end = Date.now() + OWNER; ;) {
     let reply
     try {

@@ -73,7 +73,31 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(text.string, "Viên")
     }
 
+    func testCorrects() throws {
+        try corrects()
+    }
+
+    /// Each word first without its marks and then right, as the keyboard of a phone may do it.
+    private func corrects() throws {
+        text.string = ""
+        let all = try sentences().suffix(10).joined(separator: " ")
+        for word in words(all) {
+            let plain = String(word.map { ["đ": "d", "Đ": "D"][$0] ?? Character(String($0).folding(options: .diacriticInsensitive, locale: nil)) })
+            hands.act(Input(t: "text", s: plain))
+            let same = zip(plain, word).prefix { $0 == $1 }.count
+            guard same < word.count else { continue }
+            hands.act(Input(t: "erase", n: word.count - same))
+            hands.act(Input(t: "text", s: String(word.dropFirst(same))))
+        }
+        pump(10) { text.string == all }
+        XCTAssertEqual(text.string, all)
+    }
+
     func testCorrectsWhereAFieldSuggests() {
+        correctsSuggestion()
+    }
+
+    private func correctsSuggestion() {
         let combo = Self.combo
         combo.stringValue = ""
         Self.window.makeFirstResponder(combo)
@@ -136,6 +160,39 @@ final class LiveTests: XCTestCase {
         inputSource.restore()
         pump(1) { name(current()) == name(telex) }
         XCTAssertEqual(name(current()), name(telex), "the owner's choice is lost")
+    }
+
+    // OpenKey, which many Macs in Vietnam use. The test Mac builds it from its source.
+
+    func testTypesWhileOpenKeyRuns() throws {
+        guard let path = ProcessInfo.processInfo.environment["CAYHB_OPENKEY"] else { throw XCTSkip("OpenKey is not here") }
+        let openKey = Process()
+        openKey.executableURL = URL(fileURLWithPath: path)
+        try openKey.run()
+        defer {
+            openKey.terminate()
+            openKey.waitUntilExit()
+        }
+        // What the owner types shows whether it works at all.
+        pump(20) {
+            text.string = ""
+            for code in [kVK_ANSI_T, kVK_ANSI_I, kVK_ANSI_E, kVK_ANSI_E, kVK_ANSI_N, kVK_ANSI_G, kVK_ANSI_S, kVK_Space] {
+                for down in [true, false] {
+                    CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)?.post(tap: .cghidEventTap)
+                }
+            }
+            pump(1) { text.string == "tiếng " }
+            return text.string == "tiếng "
+        }
+        XCTAssertEqual(text.string, "tiếng ", "OpenKey does nothing here, so this shows nothing")
+
+        text.string = ""
+        let all = try sentences().joined(separator: " ")
+        for word in words(all) { hands.act(Input(t: "text", s: word)) }
+        pump(10) { text.string == all }
+        XCTAssertEqual(text.string, all)
+        try corrects()
+        correctsSuggestion()
     }
 
     // Pointer

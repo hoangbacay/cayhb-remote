@@ -113,6 +113,17 @@ case ("press", let pid?, let title?):
     press(wait(for: title) { elements(app, kAXWindowsAttribute).flatMap(all).first { texts($0).contains(title) } })
 case ("texts", let pid?, nil):
     print(elements(AXUIElementCreateApplication(Int32(pid)!), kAXWindowsAttribute).flatMap(all).flatMap(texts).joined(separator: "\n"))
+case ("bar", let pid?, nil): // where the red bar is on the screen: x, y, width, height, then the size of the screen
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let bar = windows.first {
+        $0[kCGWindowOwnerPID as String] as? Int == Int(pid) && $0[kCGWindowLayer as String] as? Int == NSWindow.Level.screenSaver.rawValue
+    }
+    guard let bounds = bar?[kCGWindowBounds as String] as! CFDictionary?, let place = CGRect(dictionaryRepresentation: bounds) else {
+        print("gone")
+        break
+    }
+    let screen = CGDisplayBounds(CGMainDisplayID())
+    print([place.minX, place.minY, place.width, place.height, screen.width, screen.height].map { "\($0)" }.joined(separator: " "))
 case ("type", let text?, nil):
     for unit in text.utf16 {
         for down in [true, false] {
