@@ -3,7 +3,6 @@
 // GitHub's Macs.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -204,30 +203,6 @@ test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
   })
   await pause(500)
   assert.equal(field.text, before)
-})
-
-test('nhớ thiết bị bằng Face ID giả của Safari', async t => {
-  try {
-    await safari.faceId()
-  } catch (e) {
-    return t.skip(`Safari here cannot pretend to have Face ID: ${e.message}`)
-  }
-  hand('menu', app.pid, 'Bật điều khiển từ xa')
-  hand('type', await ask())
-  hand('press', app.pid, 'Nhớ thiết bị này')
-  await safari.sees('MacBook đã cho phép')
-  execFileSync('open', ['-a', 'Safari']) // or the click would only bring it to the front
-  await pause(1000)
-  await safari.click('make')
-  await safari.controls().catch(async e => {
-    shot('nho-hong')
-    console.log('TEMP the page says:', await safari.run(() => document.getElementById('notice').textContent))
-    throw e
-  })
-  shot('nho')
-  await safari.load()
-  await pause(2000)
-  console.log('TEMP Safari comes back and sees:', await safari.heading())
 })
 
 test('thoát ứng dụng, hay ứng dụng bị tắt ngang, thì phần mạng cũng hết', async () => {

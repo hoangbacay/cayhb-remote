@@ -83,9 +83,6 @@ export class Safari {
     const { sessionId } = await this.#send('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } })
     this.path = `/session/${sessionId}`
     await this.#send('POST', `${this.path}/window/rect`, { x: 480, y: 30, width: 540, height: 700 })
-    await this.load()
-  }
-  async load() {
     await this.#send('POST', `${this.path}/url`, { url: site })
     // Lets a test send any action over the connection of the page, as a phone that means harm could.
     await this.run(async () => {
@@ -133,17 +130,6 @@ export class Safari {
   async digits() {
     await this.sees('Gõ 6 số này trên MacBook')
     return (await this.run(() => document.getElementById('digits').textContent)).replace(' ', '')
-  }
-  // A real click, because Face ID needs one.
-  async click(id) {
-    const [element] = Object.values(await this.#send('POST', `${this.path}/element`, { using: 'css selector', value: `#${id}` }))
-    await this.#send('POST', `${this.path}/element/${element}/click`, {})
-  }
-  // Pretends to have Face ID and that it always sees the right face.
-  faceId() {
-    return this.#send('POST', `${this.path}/webauthn/authenticator`, {
-      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserConsenting: true, isUserVerified: true,
-    })
   }
   async close() {
     await this.#send('DELETE', this.path).catch(() => {})
