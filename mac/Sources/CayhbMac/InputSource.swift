@@ -4,6 +4,7 @@ import Foundation
 /// While a phone types, this Mac uses a plain layout. An input method such as Telex would change
 /// the finished text once more. The owner's choice comes back afterwards. Only for the main thread.
 final class InputSource {
+    var changed: () -> Void = {}
     private var before: TISInputSource?
     private var watching = false
 
@@ -23,6 +24,7 @@ final class InputSource {
     }
 
     @objc private func choosePlain() {
+        defer { changed() }
         guard before != nil,
               let now = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
               let plain = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),

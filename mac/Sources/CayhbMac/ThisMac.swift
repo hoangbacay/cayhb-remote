@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CayhbCore
 
 /// This Mac, as a phone uses it.
@@ -10,9 +11,11 @@ public final class ThisMac: Machine {
     private let pointer = Pointer()
     private let screen = Screen()
 
-    /// tell reaches the phone.
+    /// tell reaches the phone. Only for the main thread.
     public init(tell: @escaping (Message) -> Void) {
         self.tell = tell
+        keyboard.learn()
+        inputSource.changed = { [keyboard] in keyboard.learn() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil) { [weak self] _ in
             self?.tellSize()
             self?.screen.changed()
@@ -42,6 +45,7 @@ public final class ThisMac: Machine {
 
     public func key(_ code: UInt16, down: Bool, flags: Flags) { keyboard.key(code, down: down, flags: flags) }
     public func type(_ units: [UInt16]) { keyboard.type(units) }
+    public var secret: Bool { IsSecureEventInputEnabled() }
     public var listIsOpen: Bool {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
         return windows.contains { $0[kCGWindowLayer] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)) }

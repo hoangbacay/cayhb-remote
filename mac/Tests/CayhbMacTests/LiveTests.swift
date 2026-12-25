@@ -129,20 +129,37 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(combo.currentEditor()?.string, "thơm ")
     }
 
-    func testTypesAPassword() {
-        Self.password.stringValue = ""
-        Self.window.makeFirstResponder(Self.password)
-        for word in words("Mat-khau 2027!") { hands.act(Input(t: "text", s: word)) }
-        pump(2) { Self.password.stringValue == "Mat-khau 2027!" }
-        XCTAssertEqual(Self.password.stringValue, "Mat-khau 2027!")
+    private static let secret = "Vidu-khaus 2027!" // Telex would make "kháu" of it
+
+    func testTypesAPassword() throws {
+        typesAPassword()
+        for (browser, arguments) in [("com.apple.Safari", []), ("com.google.Chrome", chrome())] {
+            try onAPage(in: browser, arguments, Self.secret, times: 2, fields: ["password"]) { _ in
+                for word in words(Self.secret) {
+                    hands.act(Input(t: "text", s: word))
+                    pump(1.5)
+                }
+            }
+        }
     }
 
     /// macOS offers its passwords below the field after a moment. The next text must not get lost there.
-    func testTypesAPasswordAfterARest() {
-        offerPasswords()
-        for word in words("khau 2027!") { hands.act(Input(t: "text", s: word)) }
-        pump(2) { Self.password.stringValue == "Mat-khau 2027!" }
-        XCTAssertEqual(Self.password.stringValue, "Mat-khau 2027!")
+    private func typesAPassword() {
+        for offered in [false, true] {
+            Self.password.stringValue = ""
+            Self.window.makeFirstResponder(Self.password)
+            hands.act(Input(t: "text", s: "Vidx"))
+            if offered { waitForPasswords() }
+            hands.act(Input(t: "erase", n: 1))
+            for word in words("u-khaus 2027!") { hands.act(Input(t: "text", s: word)) }
+            pump(2) { Self.password.stringValue == Self.secret }
+            XCTAssertEqual(Self.password.stringValue, Self.secret, "offered: \(offered)")
+        }
+    }
+
+    private func waitForPasswords() {
+        pump(5) { mac.listIsOpen }
+        XCTAssertTrue(mac.listIsOpen, "no passwords are offered, so this shows nothing")
     }
 
     /// They may also show up when another field has the keyboard already.
@@ -151,28 +168,20 @@ final class LiveTests: XCTestCase {
     }
 
     private func typesAfterAPasswordField() {
-        text.string = "hai từ"
-        offerPasswords(movingTo: text)
-        hands.act(Input(t: "erase", n: 1))
-        hands.act(Input(t: "text", s: "ừ đúng "))
-        pump(2) { text.string == "hai từ đúng " }
-        XCTAssertEqual(text.string, "hai từ đúng ")
-
-        text.string = ""
-        offerPasswords(movingTo: text)
-        for word in words("đang gõ ") { hands.act(Input(t: "text", s: word)) }
-        pump(2) { text.string == "đang gõ " }
-        XCTAssertEqual(text.string, "đang gõ ")
-    }
-
-    private func offerPasswords(movingTo next: NSResponder? = nil) {
-        Self.password.stringValue = ""
-        Self.window.makeFirstResponder(Self.password)
-        hands.act(Input(t: "text", s: "Mat-"))
-        pump(2) { Self.password.stringValue == "Mat-" }
-        if let next { Self.window.makeFirstResponder(next) }
-        pump(5) { mac.listIsOpen }
-        XCTAssertTrue(mac.listIsOpen, "no passwords are offered, so this shows nothing")
+        for start in ["", "hai từ"] {
+            Self.password.stringValue = ""
+            Self.window.makeFirstResponder(Self.password)
+            hands.act(Input(t: "text", s: "Vidu"))
+            pump(2) { Self.password.stringValue == "Vidu" }
+            text.string = start
+            Self.window.makeFirstResponder(text)
+            waitForPasswords()
+            if !start.isEmpty { hands.act(Input(t: "erase", n: 1)) }
+            for word in words("ừ đúng ") { hands.act(Input(t: "text", s: word)) }
+            let all = String(start.dropLast()) + "ừ đúng "
+            pump(2) { text.string == all }
+            XCTAssertEqual(text.string, all)
+        }
     }
 
     /// macOS corrects some words without accents and changes -- and " there, as its own settings say.
@@ -265,23 +274,25 @@ final class LiveTests: XCTestCase {
         return ["--user-data-dir=\(folder)", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain"]
     }
 
-    /// So many times into each of three kinds of field. The page says in its title how often the
+    /// So many times into each kind of field. The page says in its title how often the
     /// whole text was there.
-    private func onAPage(in browser: String, _ arguments: [String], _ all: String, times: Int, type: (Int) -> Void) throws {
+    private func onAPage(in browser: String, _ arguments: [String], _ all: String, times: Int, fields: [String] = ["textarea", "input", "div"], type: (Int) -> Void) throws {
         let name = "Page \(UUID().uuidString.prefix(8))"
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).html")
-        let known = String(decoding: try JSONEncoder().encode([name, all]), as: UTF8.self)
+        let known = String(decoding: try JSONEncoder().encode([[name, all], fields + ["p"]]), as: UTF8.self)
         try Data("""
             <!doctype html><html lang="en" translate="no"><meta charset="utf-8">
             <style>html, body, body * { width: 100%; height: 100%; margin: 0; box-sizing: border-box }</style>
             <body><script>
-            const [name, all] = \(known)
+            const [[name, all], fields] = \(known)
             let right = 0
             let field
             let last
             const text = () => (field.value ?? field.innerText).replaceAll('\\u00a0', ' ')
             function next() {
-              field = document.createElement(['textarea', 'input', 'div', 'p'][Math.floor(right / \(times))])
+              const kind = fields[Math.floor(right / \(times))]
+              field = document.createElement(kind === 'password' ? 'input' : kind)
+              if (kind === 'password') field.type = kind
               if (field.tagName === 'DIV') field.contentEditable = true
               field.oninput = () => { if (text() === all) { right++; next() } }
               document.body.replaceChildren(field)
@@ -311,7 +322,7 @@ final class LiveTests: XCTestCase {
             pump(1) { window(name)?.title.contains("0 right") == true }
             return window(name)?.title.contains("0 right") == true
         }
-        for round in 1...3 * times {
+        for round in 1...fields.count * times {
             type(round)
             pump(20) { window(name)?.title.contains("\(round) right") == true }
             guard let title = window(name)?.title, title.contains("\(round) right") else {
@@ -357,6 +368,7 @@ final class LiveTests: XCTestCase {
         types(try sentences().joined(separator: " "))
         try corrects()
         correctsSuggestion()
+        typesAPassword()
         typesAfterAPasswordField()
         try typesOnWebPages()
     }
