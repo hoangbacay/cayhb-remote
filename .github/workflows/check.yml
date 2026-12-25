@@ -129,7 +129,11 @@ jobs:
 
   # Temporary: can the page be tested in the Safari of a pretend iPhone?
   iphone:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
       CAYHB_LIVE: 1
@@ -148,11 +152,9 @@ jobs:
           echo "CAYHB_IPHONE=$phone" >> "$GITHUB_ENV"
           time xcrun simctl bootstatus "$phone" -b | tail -3
           xcrun simctl spawn "$phone" defaults write -g AppleKeyboards -array "vi_VN-Telex@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
-          xcrun simctl shutdown "$phone"
-          time xcrun simctl bootstatus "$phone" -b | tail -3
-          xcrun simctl spawn "$phone" defaults read -g AppleKeyboards || true
+          xcrun simctl spawn "$phone" defaults write -g AppleKeyboardsExpanded -int 1 # or the list does not count
       - name: Build the Mac app
         run: mac/build.sh
       - name: Type Vietnamese on the keyboard of the iPhone
-        timeout-minutes: 25
+        timeout-minutes: 30
         run: node mac/Tests/live/iphone.mjs

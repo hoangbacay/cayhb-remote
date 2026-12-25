@@ -15,6 +15,21 @@ const address = 'https://localhost:8443'
 const run = (program, args, more) => execFileSync(program, args, { cwd: root, encoding: 'utf8', ...more })
 const inside = (...args) => run('xcrun', ['simctl', 'spawn', iphone, ...args])
 
+// Counts the pixels of a picture that have the colours of the patches in the window on the Mac.
+function patches(bmp) {
+  const [start, width, height, bits] = [bmp.readUInt32LE(10), bmp.readInt32LE(18), Math.abs(bmp.readInt32LE(22)), bmp.readUInt16LE(28)]
+  const row = Math.ceil(width * bits / 32) * 4
+  const colors = [[208, 32, 32], [32, 160, 32], [32, 64, 208]]
+  const found = colors.map(() => 0)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = start + y * row + x * bits / 8 // blue, green, red
+      colors.forEach((color, i) => { if (color.every((part, j) => Math.abs(bmp[at + 2 - j] - part) < 40)) found[i]++ })
+    }
+  }
+  return found
+}
+
 const TONES = { '\u0301': 's', '\u0300': 'f', '\u0309': 'r', '\u0303': 'x', '\u0323': 'j' }
 
 // The keys for a text in Telex: the marks of a letter right after it, the tone at the end of the word.
@@ -51,9 +66,35 @@ for (const signed of [helper, bundle]) run('codesign', ['--force', '--options', 
 run('go', ['run', join(run('go', ['env', 'GOROOT']).trim(), 'src/crypto/tls/generate_cert.go'), '--host', 'localhost', '--ca', '--duration', '24h'], { cwd: temporary })
 run('xcrun', ['simctl', 'keychain', iphone, 'add-root-cert', join(temporary, 'cert.pem')])
 const [key, cert] = ['key.pem', 'cert.pem'].map(name => readFileSync(join(temporary, name)))
+// TEMP: what the page on the phone does all the time.
+const spies = {
+  '/control.js': body => body.replace('function layout() {', `function layout() {
+    globalThis.laid = (globalThis.laid ?? 0) + 1
+    globalThis.shape = [visualViewport.width, visualViewport.height, visualViewport.offsetTop, visualViewport.scale, scrollX, scrollY].map(n => Math.round(n * 100) / 100)`),
+  '/app.js': body => `${body}
+    let before = performance.now(), late = 0, beats = 0
+    setInterval(() => { const now = performance.now(); late = Math.max(late, now - before - 100); before = now; beats++ }, 100)
+    setInterval(() => {
+      const video = document.querySelector('video')
+      fetch('/spy', { method: 'POST', body: [document.visibilityState, 'laid', globalThis.laid ?? 0, 'shape', globalThis.shape, 'late', Math.round(late), 'beats', beats, 'frames', video.getVideoPlaybackQuality().totalVideoFrames, video.paused ? 'paused' : '', document.getElementById('state').textContent].join(' ') }).catch(() => {})
+      late = 0
+      beats = 0
+    }, 1000)`,
+}
 const front = createSecure({ key, cert }, (from, to) => {
   const { method, url: path, headers } = from
+  if (path === '/spy') { // TEMP
+    from.setEncoding('utf8').on('data', text => console.log(`TEMP page ${new Date().toISOString().slice(11, 19)} ${text}`))
+    return to.end()
+  }
   from.pipe(request({ host: '127.0.0.1', port: 8787, method, path, headers }, reply => {
+    if (path in spies) { // TEMP
+      const parts = []
+      return reply.on('data', part => parts.push(part)).on('end', () => {
+        const body = Buffer.from(spies[path](Buffer.concat(parts).toString()))
+        to.writeHead(reply.statusCode, { ...reply.headers, 'content-length': body.length }).end(body)
+      })
+    }
     to.writeHead(reply.statusCode, reply.headers)
     reply.pipe(to)
   }).on('error', () => to.destroy()))
@@ -74,6 +115,12 @@ const does = {
     run('xcrun', ['simctl', 'io', iphone, 'screenshot', '--type=jpeg', file], { stdio: 'ignore' })
     run('sips', ['-Z', '1100', '-s', 'formatOptions', '60', file], { stdio: 'ignore' })
     console.log(`SHOT ${name} ${readFileSync(file).toString('base64')}`)
+  },
+  picture() {
+    const file = join(temporary, 'phone')
+    run('xcrun', ['simctl', 'io', iphone, 'screenshot', `${file}.png`], { stdio: 'ignore' })
+    run('sips', ['-Z', '844', '-s', 'format', 'bmp', `${file}.png`, '--out', `${file}.bmp`], { stdio: 'ignore' })
+    return patches(readFileSync(`${file}.bmp`)).join(' ')
   },
   menu: title => hand('menu', app.pid, title),
   press: title => hand('press', app.pid, title),
