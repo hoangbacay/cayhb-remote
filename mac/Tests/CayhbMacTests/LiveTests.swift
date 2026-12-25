@@ -137,68 +137,111 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(Self.password.stringValue, "Mat-khau 2027!")
     }
 
+    // TEMP
+    private static var listIsOpen: Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        return windows.contains { $0[kCGWindowLayer] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)) }
+    }
+
+    func testTempWays() {
+        let password = Self.password
+        let own = CGEventSource(stateID: .privateState)
+        var log: [String] = []
+        func clock() -> Int { Int(ProcessInfo.processInfo.systemUptime * 1000) % 100000 }
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { log.append("\(clock()) monitor sees “\($0.characters ?? "nil")” “\($0.charactersIgnoringModifiers ?? "nil")” \($0.keyCode)"); return $0 }
+        defer { NSEvent.removeMonitor(monitor!) }
+        func post(_ code: Int, _ text: String?, _ source: CGEventSource?, flags: CGEventFlags = []) {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down)
+                event?.flags = flags
+                if let text { event?.keyboardSetUnicodeString(stringLength: text.utf16.count, unicodeString: Array(text.utf16)) }
+                event?.post(tap: .cghidEventTap)
+            }
+        }
+        func watch(_ seconds: Double) {
+            let end = Date() + seconds
+            while Date() < end {
+                if let event = NSApp.nextEvent(matching: .any, until: Date() + 0.01, inMode: .default, dequeue: true) {
+                    let start = clock()
+                    NSApp.sendEvent(event)
+                    if event.type == .keyDown { log.append("\(start) arrives “\(event.characters ?? "nil")” \(event.keyCode), handled in \(clock() - start): “\(password.stringValue)”") }
+                }
+            }
+        }
+        for way in (ProcessInfo.processInfo.environment["CAYHB_TEMP_WAY"] ?? "").components(separatedBy: ";") {
+            password.stringValue = ""
+            log = []
+            Self.window.makeFirstResponder(text)
+            watch(1)
+            Self.window.makeFirstResponder(password)
+            post(49, "Mat", own)
+            var waited = 0.0
+            while waited < 6, !Self.listIsOpen { watch(0.1); waited += 0.1 }
+            watch(0.3)
+            let open = Self.listIsOpen, secure = IsSecureEventInputEnabled()
+            log.append("\(clock()) now \(way)")
+            var expected = "Mat"
+            switch way {
+            case "n+n": post(45, "n", own); expected += "n"
+            case "n+X": post(45, "X", own); expected += "X"
+            case "n+khau": post(45, "khau ", own); expected += "khau "
+            case "space+X": post(49, "X", own); expected += "X"
+            case "space+space": post(49, " ", own); expected += " "
+            case "space": post(49, nil, own); expected += " "
+            case "n": post(45, nil, own); expected += "n"
+            case "nobody n+X": post(45, "X", nil); expected += "X"
+            case "a+X": post(0, "X", own); expected += "X"
+            case "shift, X":
+                for down in [true, false] {
+                    let event = CGEvent(keyboardEventSource: own, virtualKey: 56, keyDown: down)
+                    event?.flags = down ? .maskShift : []
+                    event?.post(tap: .cghidEventTap)
+                }
+                watch(0.3)
+                post(49, "X", own); expected += "X"
+            case "real":
+                for (code, shift) in [(40, false), (4, false), (0, false), (32, false), (49, false), (19, false), (29, false), (19, false), (26, false), (18, true)] {
+                    post(code, nil, own, flags: shift ? .maskShift : [])
+                }
+                expected += "khau 2027!"
+            case "n, X quickly": post(45, nil, own); post(49, "X", own); expected += "nX"
+            case "n, X later": post(45, nil, own); watch(0.5); post(49, "X", own); expected += "nX"
+            default: break
+            }
+            watch(1.5)
+            let first = password.stringValue
+            let still = Self.listIsOpen
+            post(49, "YZ", own); expected += "YZ"
+            watch(1)
+            print("TEMP \(way): list \(open) secure \(secure) | \(password.stringValue == expected ? "right" : "WRONG") | “\(first)” list then \(still) | “\(password.stringValue)”")
+            for line in log { print("TEMP      \(line)") }
+        }
+        for name in ["SPRoundedWindow"] {
+            guard let known = NSClassFromString(name), let image = class_getImageName(known) else { continue }
+            var count: UInt32 = 0
+            guard let names = objc_copyClassNamesForImage(image, &count) else { continue }
+            print("TEMP image \(String(cString: image)) \(count) classes")
+            for i in 0..<Int(count) {
+                guard let found = objc_getClass(names[i]) as? AnyClass else { continue }
+                var many: UInt32 = 0
+                guard let methods = class_copyMethodList(found, &many) else { continue }
+                let list = (0..<Int(many)).map { NSStringFromSelector(method_getName(methods[$0])) }.filter { $0.range(of: "keyDown|KeyEvent|keyEvent|KeyDown|Monitor|Keyboard|keystroke", options: .regularExpression) != nil }
+                if !list.isEmpty { print("TEMP class \(String(cString: names[i])): \(list.joined(separator: " "))") }
+            }
+        }
+    }
+
     /// macOS offers its passwords below the field after a moment, and must not take the next keystroke for that.
     func testTypesAPasswordAfterARest() {
         let password = Self.password
         password.stringValue = ""
         Self.window.makeFirstResponder(password)
         hands.act(Input(t: "text", s: "Mat-"))
-        pump(5) { Keyboard.listIsOpen }
-        print("passwords are offered: \(Keyboard.listIsOpen)")
+        pump(5) { Self.listIsOpen }
+        print("passwords are offered: \(Self.listIsOpen)")
         for word in words("khau 2027!") { hands.act(Input(t: "text", s: word)) }
         pump(2) { password.stringValue == "Mat-khau 2027!" }
         XCTAssertEqual(password.stringValue, "Mat-khau 2027!")
-    }
-
-    // TEMP
-    func testTempCost() {
-        var times: [Double] = []
-        for _ in 0..<200 {
-            let start = ProcessInfo.processInfo.systemUptime
-            _ = Keyboard.listIsOpen
-            times.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
-        }
-        times.sort()
-        print("TEMP cost of looking: median \(times[100]) ms, slowest \(times[199]) ms")
-    }
-
-    func testTempLogin() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let name = "Login \(UUID().uuidString.prefix(6))"
-        try Data("""
-            <!doctype html><meta charset="utf-8"><title>\(name)</title>
-            <style>html, body, form { width: 100%; height: 100%; margin: 0 } input { display: block; width: 100%; height: 40%; box-sizing: border-box }</style>
-            <form><input name="username" autocomplete="username"><input type="password" name="password" autocomplete="current-password"></form>
-            <script>oninput = () => { document.title = `\(name): ${[...document.querySelectorAll('input')].map(e => e.value).join('|')}` }</script>
-            """.utf8).write(to: folder.appendingPathComponent("index.html"))
-        let server = Process()
-        server.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        server.arguments = ["-m", "http.server", "8799", "--bind", "127.0.0.1", "-d", folder.path]
-        try server.run()
-        defer { server.terminate() }
-        pump(3)
-        for (browser, arguments) in [("com.apple.Safari", []), ("com.google.Chrome", chrome())] {
-            try open(URL(string: "http://localhost:8799/")!, in: browser, arguments)
-            pump(60) { window(name) != nil }
-            pump(3)
-            let frame = try XCTUnwrap(window(name)?.frame)
-            let screen = CGDisplayBounds(CGMainDisplayID())
-            for (part, texts) in [(0.35, ["anh", "Vidu "]), (0.75, ["Mat", "khau "])] {
-                click(x: frame.midX / screen.width, y: (frame.minY + frame.height * part) / screen.height)
-                pump(2)
-                print("TEMP \(browser) list before the first word: \(Keyboard.listIsOpen)")
-                hands.act(Input(t: "text", s: texts[0]))
-                pump(2)
-                print("TEMP \(browser) list after a rest: \(Keyboard.listIsOpen), \(window(name)?.title ?? "")")
-                hands.act(Input(t: "text", s: texts[1]))
-                pump(1)
-                print("TEMP \(browser) then: \(window(name)?.title ?? "")")
-            }
-            hands.act(Input(t: "text", s: "2027!"))
-            pump(1)
-            print("TEMP \(browser) END: \(window(name)?.title ?? "")")
-        }
     }
 
     /// macOS corrects some words without accents and changes -- and " there, as its own settings say.
