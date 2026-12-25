@@ -207,10 +207,10 @@ func (h *helper) connect(s *gate.Session, offer string) (string, error) {
 	peer, answer, err := stream.Answer(offer, h.order, sink{h.out, s, &h.pointer}, func(on bool) {
 		if on {
 			detach = s.Attach()
-			h.log.Print("iPhone đã nối")
+			h.log.Print("thiết bị đã nối")
 		} else {
 			detach()
-			h.log.Print("iPhone đã ngắt")
+			h.log.Print("thiết bị đã ngắt")
 		}
 	}, nil)
 	if err != nil {

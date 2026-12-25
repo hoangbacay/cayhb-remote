@@ -116,7 +116,7 @@ final class Menu: NSObject, NSMenuDelegate {
         let alert = NSAlert()
         alert.messageText = "macOS chưa cho phép ứng dụng này"
         alert.informativeText = "Mở Cài đặt hệ thống, mục Quyền riêng tư & Bảo mật, rồi bật cayhb remote ở:\n\n"
-            + missing.map { $0 == .see ? "• Ghi màn hình, để iPhone thấy được màn hình" : "• Trợ năng, để iPhone bấm và gõ được" }.joined(separator: "\n")
+            + missing.map { $0 == .see ? "• Ghi màn hình, để thiết bị ở xa thấy được màn hình" : "• Trợ năng, để thiết bị ở xa bấm và gõ được" }.joined(separator: "\n")
             + "\n\nSau đó thoát và mở lại ứng dụng."
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
