@@ -137,8 +137,8 @@ case ("bar", let pid?, nil): // where the red bar is on the screen: x, y, width,
 case ("pointer", nil, nil): // where it is, in points from the top left corner of the main screen
     let place = CGEvent(source: nil)?.location ?? .zero
     print(place.x, place.y)
-case ("front", nil, nil): // TEMP
-    print(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")
+case ("front", nil, nil): // which app is in front
+    print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")
 case ("type", let text?, nil):
     for unit in text.utf16 {
         for down in [true, false] {

@@ -102,6 +102,11 @@ export class Safari {
   act(action, sure) {
     return this.run((action, sure) => window.wire.send(action, sure ?? undefined), action, sure)
   }
+  // An app that is not in front ignores a click, also one that comes over the remote control.
+  async front() {
+    execFileSync('open', ['-a', 'Safari'])
+    await until('Safari is in front', () => hand('front').trim() === 'com.apple.Safari')
+  }
   // A click of a mouse at this place of the page.
   click([x, y]) {
     return this.#do({ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [
