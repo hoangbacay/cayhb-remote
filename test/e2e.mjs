@@ -321,6 +321,23 @@ story('bấm Dừng khi đang điều khiển', async (mac, phone) => {
   assert.equal(mac.session, false, 'turning it on again does not bring the old session back')
 })
 
+story('phiên hết trên Mac thì trang nói rõ và phải quét lại Face ID', async (mac, phone) => {
+  const connect = phone.page.waitForRequest('**/api/connect')
+  await remember(mac, phone)
+  const { token } = (await connect).postDataJSON()
+  // As after ten minutes without a touch: the Mac ends the session while the page still shows it.
+  await phone.page.evaluate(token => fetch('/api/leave', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+  }), token)
+  await phone.sees('Thiết bị đã được nhớ')
+  await phone.page.getByText('Phiên trước đã hết').waitFor()
+  await phone.shot('18-phien-da-het')
+  assert.equal(mac.session, false)
+  await phone.button('Vào bằng Face ID').click()
+  await mac.expect('session', m => m.on)
+  await phone.picture()
+})
+
 story('rớt mạng giữa lúc gõ rồi tự nối lại, chữ đủ và không lặp', async (mac, phone) => {
   const relay = new Relay()
   await phone.page.route('**/api/connect', async route => {
@@ -391,6 +408,8 @@ story('đang có người điều khiển thì máy khác không vào được',
   await remember(mac, phone)
   await phone.button('Thoát').click()
   await mac.expect('session', m => !m.on)
+  await phone.sees('Thiết bị đã được nhớ')
+  assert.equal(await phone.page.locator('#notice').textContent(), '', 'whoever leaves knows why the session is over')
   const second = await another()
   await remember(mac, second)
 

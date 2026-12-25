@@ -12,6 +12,7 @@ const WORDS = {
   network: 'Không gọi được tới MacBook. Kiểm tra mạng rồi thử lại.',
   slow: 'Thử quá nhiều lần. Chờ một phút rồi thử lại.',
 }
+const ENDED = 'Phiên trước đã hết. MacBook tự ngắt khi 10 phút không ai chạm iPhone.'
 const words = (e, otherwise) => WORDS[e.reason] ?? otherwise
 
 const $ = id => document.getElementById(id)
@@ -51,7 +52,7 @@ document.addEventListener('visibilitychange', look)
 function enter({ token }) {
   turn++
   show('')
-  control(token, () => greet())
+  control(token, reason => greet(reason === 'denied' ? ENDED : ''))
 }
 
 // Runs one thing at a time, however often the button is touched.

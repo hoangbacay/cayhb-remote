@@ -35,7 +35,7 @@ Bản nháp cũ dùng Node và JPEG còn ở [wip/browser-host](https://github.c
 ```sh
 go vet ./... && go test -race ./...   # phần mạng
 node --test test/*.test.mjs           # gõ chữ, cử chỉ, phím của trang
-node test/e2e.mjs                     # 17 tình huống trọn luồng, cần Playwright, Chromium và ffmpeg
+node test/e2e.mjs                     # 18 tình huống trọn luồng, cần Playwright, Chromium và ffmpeg
 swift test --package-path mac         # ứng dụng Mac
 mac/build.sh                          # dựng build/cayhb-remote.app cho Intel, macOS 13
 ```

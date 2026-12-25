@@ -524,13 +524,13 @@ func TestDropGrace(t *testing.T) {
 		_, _, token := w.remember("iPhone")
 		s := w.session(token)
 		drop := s.Attach()
-		time.Sleep(time.Hour)
+		time.Sleep(3 * time.Minute)
 		w.session(token)
 
 		drop()
 		time.Sleep(59 * time.Second)
 		drop = w.session(token).Attach()
-		time.Sleep(time.Hour)
+		time.Sleep(3 * time.Minute)
 		w.session(token)
 
 		drop()
@@ -549,7 +549,7 @@ func TestLateDropOfOldConnection(t *testing.T) {
 		s.Attach()
 		dropOld()
 		dropOld()
-		time.Sleep(time.Hour)
+		time.Sleep(3 * time.Minute)
 		w.session(token)
 	})
 }
@@ -560,6 +560,46 @@ func TestNeverConnected(t *testing.T) {
 		time.Sleep(61 * time.Second)
 		_, err := w.Find(token)
 		w.want(err, ErrDenied)
+	})
+}
+
+func TestNobodyTouchesThePhone(t *testing.T) {
+	run(t, func(w world) {
+		_, _, token := w.remember("iPhone")
+		s := w.session(token)
+		s.Attach()
+		for range 3 {
+			time.Sleep(9 * time.Minute)
+			s.Used()
+		}
+		time.Sleep(9 * time.Minute)
+		w.session(token)
+
+		time.Sleep(61 * time.Second)
+		_, err := w.Find(token)
+		w.want(err, ErrDenied)
+		if s.Context().Err() == nil {
+			w.Fatal("the phone still sees the Mac")
+		}
+		w.noSession("a phone that was left on a table kept the Mac open")
+	})
+}
+
+func TestLateTouchInOldSession(t *testing.T) {
+	run(t, func(w world) {
+		p, cookie, token := w.remember("iPhone")
+		old := w.session(token)
+		old.Attach()
+		time.Sleep(5 * time.Minute)
+		token, err := w.login(p, cookie)
+		w.must(err)
+		s := w.session(token)
+		s.Attach()
+		old.Used()
+		time.Sleep(8 * time.Minute)
+		s.Used()
+		time.Sleep(8 * time.Minute)
+		w.session(token)
 	})
 }
 
