@@ -8,7 +8,7 @@ import { createServer as createSecure } from 'node:https'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { begin, end, Field, hand, root, sentences, start, temporary, until } from './tools.mjs'
+import { begin, end, Field, hand, root, sentences, shot, start, temporary, until } from './tools.mjs'
 
 const iphone = process.env.CAYHB_IPHONE // the number of a simulator
 const address = 'https://localhost:8443'
@@ -152,6 +152,7 @@ const server = createServer(socket => {
       socket.end(String((await does[what](more)) ?? ''))
     } catch (e) {
       console.log(`${what} failed: ${e}`)
+      shot(`mac-${what}`)
       socket.end('')
     }
   })

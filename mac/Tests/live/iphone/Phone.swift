@@ -91,10 +91,12 @@ final class Phone: XCTestCase {
 
     /// Enters the code of the Mac. Returns the six digits for its owner.
     private func enterCode() -> String {
-        let code = page.textFields["Mã 10 số"]
-        see(code)
-        code.tap()
-        type(mac("code"))
+        let field = page.textFields["Mã 10 số"]
+        see(field)
+        let code = mac("code")
+        XCTAssertEqual(code.count, 10, "the Mac shows no code")
+        field.tap()
+        type(code)
         page.buttons["Tiếp tục"].tap()
         let digits = page.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]{3} [0-9]{3}'")).firstMatch
         see(digits)
