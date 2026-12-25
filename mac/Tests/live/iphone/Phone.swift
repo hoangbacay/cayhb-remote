@@ -103,8 +103,12 @@ final class Phone: XCTestCase {
         return digits.label
     }
 
-    private var patches: [Int] { mac("picture").split(separator: " ").compactMap { Int($0) } }
-    private func seesTheMac() { until("the picture of the Mac", { patches.count == 3 && patches.allSatisfy { $0 > 40 } }) }
+    /// How much of the screen has the three colours of the window on the Mac.
+    private var patches: [Int] {
+        let found = mac("picture").split(separator: " ").compactMap { Int($0) }
+        return found.count == 3 ? found : [0, 0, 0]
+    }
+    private func seesTheMac() { until("the picture of the Mac", { patches.allSatisfy { $0 > 40 } }) }
 
     func test1IsLetInForOnce() {
         safari.open(URL(string: "https://localhost:8443")!)
@@ -137,6 +141,7 @@ final class Phone: XCTestCase {
 
     func test3TwoFingersZoomThePictureAndNotThePage() {
         let (place, before) = (field.frame, patches)
+        mac("say \(page.debugDescription)")
         page.pinch(withScale: 2, velocity: 2)
         mac("shot phong-to")
         until("the picture is larger", { patches[1] > before[1] * 2 })
