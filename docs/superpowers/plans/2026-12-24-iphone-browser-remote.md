@@ -1,6 +1,6 @@
 # Bản thử điều khiển MacBook từ trình duyệt iPhone: kế hoạch
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Bản thử chạy đủ các luồng thêm thiết bị, vào lại bằng Face ID, xem hình, điều khiển, gõ tiếng Việt và dừng, ở địa chỉ nội bộ.
 
@@ -52,9 +52,9 @@ func ParseInput([]byte) (Input, error)
 
 Mac gửi: `access{on,round}`, `pair-open`, `pair-close`, `pair-answer{id,digits,allow,keep}`, `forget{id}`, `screen{w,h}`, `pointer{x,y}`. Phần mạng gửi: `ready`, `pair-code{code,seconds}`, `pair-ask{id,name}`, `pair-wrong{id}`, `pair-done{id}`, `devices{devices}`, `session{round,on,name}`, `input{input}`, `keyframe`, `bitrate{kbps}`, `error{error}`.
 
-- [ ] Viết `TestRoundTrip`, `TestTooBig` (độ dài `MaxFrame+1` trả `ErrTooBig`, không cấp phát), `TestCutShort` (`io.ErrUnexpectedEOF`), `TestManyWriters` (50 goroutine, 100 khung mỗi cái, đọc lại đủ 5000).
-- [ ] Viết `TestParseInput` dạng bảng. Nhận: `move/down/up` với x, y trong 0..1, b 0 hoặc 1; `wheel` trong ±1000; `key` k 0..126, f 0..15; `text` 1..2000 byte UTF-8 không có ký tự điều khiển; `erase` n 1..200; `reset`. Từ chối mọi loại khác, giá trị ngoài khoảng, trường lạ.
-- [ ] Chạy `go test ./internal/link`, thấy FAIL. Viết mã. Chạy `go test -race ./internal/link`, thấy PASS. Commit.
+- [x] Viết `TestRoundTrip`, `TestTooBig` (độ dài `MaxFrame+1` trả `ErrTooBig`, không cấp phát), `TestCutShort` (`io.ErrUnexpectedEOF`), `TestManyWriters` (50 goroutine, 100 khung mỗi cái, đọc lại đủ 5000).
+- [x] Viết `TestParseInput` dạng bảng. Nhận: `move/down/up` với x, y trong 0..1, b 0 hoặc 1; `wheel` trong ±1000; `key` k 0..126, f 0..15; `text` 1..2000 byte UTF-8 không có ký tự điều khiển; `erase` n 1..200; `reset`. Từ chối mọi loại khác, giá trị ngoài khoảng, trường lạ.
+- [x] Chạy `go test ./internal/link`, thấy FAIL. Viết mã. Chạy `go test -race ./internal/link`, thấy PASS. Commit.
 
 ### Task 2: Nhớ thiết bị, khóa Face ID, hạn mức theo nguồn
 
@@ -83,10 +83,10 @@ func New(burst int, every time.Duration) *Limiter; func (*Limiter) Allow(key str
 func Source(hostport string) string // IPv4 đầy đủ, IPv6 gộp /64
 ```
 
-- [ ] `device`: `TestSurvivesRestart`, `TestCookieIsNotOnDisk`, `TestPrivateModes` (thư mục 0700, tệp 0600), `TestDamagedFileIsRefused` (báo lỗi, không xóa danh sách), `TestRemove`, `TestAtMost20`.
-- [ ] `passkey`: khóa giả lập trong bài thử ký đúng thì đạt. `TestRegisterRefuses` và `TestVerifyRefuses` dạng bảng: sai `type`, thử thách, nguồn, RP ID, `crossOrigin: true`, thiếu cờ UP hoặc UV, khóa không phải ES256, dữ liệu cụt, chữ ký đổi một bit, khóa khác, KeyID khác.
-- [ ] `limit` (dùng `testing/synctest`): `TestBurstThenRefill`, `TestSourcesAreSeparate`, `TestIPv6SharesPrefix`, `TestTableIsBounded` (10 000 nguồn, giữ tối đa 4096).
-- [ ] Thấy FAIL, viết mã, thấy PASS với `-race`, commit.
+- [x] `device`: `TestSurvivesRestart`, `TestCookieIsNotOnDisk`, `TestPrivateModes` (thư mục 0700, tệp 0600), `TestDamagedFileIsRefused` (báo lỗi, không xóa danh sách), `TestRemove`, `TestAtMost20`.
+- [x] `passkey`: khóa giả lập trong bài thử ký đúng thì đạt. `TestRegisterRefuses` và `TestVerifyRefuses` dạng bảng: sai `type`, thử thách, nguồn, RP ID, `crossOrigin: true`, thiếu cờ UP hoặc UV, khóa không phải ES256, dữ liệu cụt, chữ ký đổi một bit, khóa khác, KeyID khác.
+- [x] `limit` (dùng `testing/synctest`): `TestBurstThenRefill`, `TestSourcesAreSeparate`, `TestIPv6SharesPrefix`, `TestTableIsBounded` (10 000 nguồn, giữ tối đa 4096).
+- [x] Thấy FAIL, viết mã, thấy PASS với `-race`, commit.
 
 ### Task 3: Cổng cho phép
 
@@ -117,7 +117,7 @@ var ErrOff, ErrDenied, ErrBusy, ErrWrong error
 
 Mọi thay đổi trạng thái nằm dưới một khóa. `Access(false, …)` xóa mã, câu hỏi, thử thách và phiên trong cùng một lần giữ khóa.
 
-- [ ] Viết các bài thử với `synctest`, mỗi dòng một bài:
+- [x] Viết các bài thử với `synctest`, mỗi dòng một bài:
 
 | Bài thử | Điều phải đúng |
 | --- | --- |
@@ -138,7 +138,7 @@ Mọi thay đổi trạng thái nằm dưới một khóa. `Access(false, …)` 
 | `TestDropGrace` | Ngắt 59 giây còn phiên, 61 giây thì đóng |
 | `TestForgetEndsItsSession` | Xóa thiết bị đang điều khiển thì phiên đóng, cookie hết hiệu lực |
 
-- [ ] Thấy FAIL, viết mã, thấy PASS với `-race`, commit.
+- [x] Thấy FAIL, viết mã, thấy PASS với `-race`, commit.
 
 ### Task 4: Hình và lệnh qua WebRTC
 
@@ -156,9 +156,9 @@ func (*Peer) Video(link.Video) error; func (*Peer) Tell(any) error; func (*Peer)
 
 Kênh `keys` có thứ tự, tin cậy, mỗi lệnh mang `q` tăng dần từ 1 và được trả `{"a":q}` sau khi chuyển cho Mac. Kênh `move` không thứ tự, không gửi lại, `q` là số cuối của `keys` lúc tạo. H.264 `42e01f`, packetization-mode 1, dấu thời gian RTP lấy từ giờ chụp. Tốc độ do GCC của Pion ước lượng, từ 300 đến 12000 kbps, báo Mac khi đổi quá 10% và tối đa 2 lần mỗi giây. Rớt kết nối thì gửi `reset` cho Mac.
 
-- [ ] Bài thử hai đầu Pion trong cùng tiến trình: `TestVideoArrives` (100 khung, đúng dấu thời gian, đủ NAL), `TestInputOnceAndInOrder` (gửi lại 1..5 rồi 3..8, Mac nhận đúng 1..8), `TestGapClosesPeer`, `TestReconnectKeepsOrder`, `TestStaleMoveIsDropped`, `TestBadInputClosesPeer`, `TestPictureLossAsksForKeyFrame`, `TestDropReleasesKeys`.
-- [ ] `TestFourGPlusRelayDelay` với mạng ảo của Pion, trễ khứ hồi 50 ms, 20 Mbps: ít nhất 28 hình/giây ở nguồn 5 Mbps.
-- [ ] Thấy FAIL, viết mã, thấy PASS với `-race`, commit.
+- [x] Bài thử hai đầu Pion trong cùng tiến trình: `TestVideoArrives` (100 khung, đúng dấu thời gian, đủ NAL), `TestInputOnceAndInOrder` (gửi lại 1..5 rồi 3..8, Mac nhận đúng 1..8), `TestGapClosesPeer`, `TestReconnectKeepsOrder`, `TestStaleMoveIsDropped`, `TestBadInputClosesPeer`, `TestPictureLossAsksForKeyFrame`, `TestDropReleasesKeys`.
+- [x] `TestFourGPlusRelayDelay` với mạng ảo của Pion, trễ khứ hồi 50 ms, 20 Mbps: ít nhất 28 hình/giây ở nguồn 5 Mbps.
+- [x] Thấy FAIL, viết mã, thấy PASS với `-race`, commit.
 
 ### Task 5: Trang web và tiến trình phần mạng
 
@@ -187,9 +187,9 @@ func Run(ctx context.Context, c Config, in io.Reader, out io.Writer) error // xo
 
 Cookie `__Host-cayhb`, HttpOnly, Secure, SameSite=Strict, 400 ngày. Lỗi trả `{error:"off|denied|busy|slow"}` với mã 403, 403, 409, 429. Người lạ: 5 mã sai rồi mỗi 12 giây thêm một lượt, theo từng nguồn. Thiết bị đã nhớ: hạn mức riêng theo thiết bị.
 
-- [ ] `page`: `TestRefusesWrongHost`, `TestRefusesWrongOrigin`, `TestRefusesNonJSON`, `TestRefusesBigBody` (trên 64 KB), `TestSecurityHeaders` (CSP `default-src 'none'`, không nhúng khung, `no-store`), `TestOnlyKnownFiles`, `TestStrangerCannotLockOutOwner` (nguồn bị chặn 429, thiết bị đã nhớ cùng nguồn vẫn vào được), `TestCookieFlags`, `TestStrangerLearnsNothing` (tắt truy cập, chưa mở thêm thiết bị và sai mã cho cùng một câu trả lời).
-- [ ] `helper`: `TestWholeFlowOverPipes` (đóng vai ứng dụng Mac qua ống dẫn và vai iPhone qua HTTP với Pion), `TestStopCutsVideoAndInput`, `TestExitsWhenMacAppGoesAway`, `TestLogHasNoSecrets` (nhật ký không chứa mã, số, token, cookie, chữ đã gõ).
-- [ ] Thấy FAIL, viết mã, thấy PASS với `-race`, commit.
+- [x] `page`: `TestRefusesWrongHost`, `TestRefusesWrongOrigin`, `TestRefusesNonJSON`, `TestRefusesBigBody` (trên 64 KB), `TestSecurityHeaders` (CSP `default-src 'none'`, không nhúng khung, `no-store`), `TestOnlyKnownFiles`, `TestStrangerCannotLockOutOwner` (nguồn bị chặn 429, thiết bị đã nhớ cùng nguồn vẫn vào được), `TestCookieFlags`, `TestStrangerLearnsNothing` (tắt truy cập, chưa mở thêm thiết bị và sai mã cho cùng một câu trả lời).
+- [x] `helper`: `TestWholeFlowOverPipes` (đóng vai ứng dụng Mac qua ống dẫn và vai iPhone qua HTTP với Pion), `TestStopCutsVideoAndInput`, `TestExitsWhenMacAppGoesAway`, `TestLogHasNoSecrets` (nhật ký không chứa mã, số, token, cookie, chữ đã gõ).
+- [x] Thấy FAIL, viết mã, thấy PASS với `-race`, commit.
 
 ### Task 6: Gõ chữ trên trang
 
@@ -209,9 +209,9 @@ export class Typist {
 
 So sánh theo cụm ký tự (`Intl.Segmenter`) sau khi chuẩn hóa NFC. `text` dài quá 200 cụm thì chia nhỏ, `erase` quá 200 thì chia nhỏ.
 
-- [ ] Bài thử với ô nhập giả của Mac: 30 câu mẫu gõ Telex từng bước; mỗi từ chỉ gửi một lần khi không sửa lại; gợi ý thay từ đã gửi; sửa giữa câu; bỏ dấu muộn; emoji gia đình và cờ; chữ dạng rời; dán 3000 ký tự; 2000 chuỗi sửa ngẫu nhiên có hạt giống cố định. Sau mỗi bước `flush`, ô Mac trùng ô soạn ở dạng NFC.
-- [ ] Chạy lại phép thử với lõi OpenKey ở máy phát triển, dùng chính `typing.js`. Không đưa mã OpenKey (GPL) vào repo.
-- [ ] Thấy FAIL, viết mã, thấy PASS với `node --test test/typing.test.mjs`, commit.
+- [x] Bài thử với ô nhập giả của Mac: 30 câu mẫu gõ Telex từng bước; mỗi từ chỉ gửi một lần khi không sửa lại; gợi ý thay từ đã gửi; sửa giữa câu; bỏ dấu muộn; emoji gia đình và cờ; chữ dạng rời; dán 3000 ký tự; 2000 chuỗi sửa ngẫu nhiên có hạt giống cố định. Sau mỗi bước `flush`, ô Mac trùng ô soạn ở dạng NFC.
+- [x] Chạy lại phép thử với lõi OpenKey ở máy phát triển, dùng chính `typing.js`. Không đưa mã OpenKey (GPL) vào repo.
+- [x] Thấy FAIL, viết mã, thấy PASS với `node --test test/typing.test.mjs`, commit.
 
 ### Task 7: Chạm và giao diện
 
@@ -230,16 +230,16 @@ export class Trackpad {
 
 Một ngón rê: di con trỏ. Chạm: nhấp. Giữ yên 400 ms: nắm để kéo. Hai ngón chạm: nhấp phải. Hai ngón rê: cuộn. Chụm: phóng 1 đến 4 lần, khung nhìn đi theo con trỏ.
 
-- [ ] Bài thử: từng cử chỉ ở trên; con trỏ không ra ngoài 0..1; sau `layout` với kích thước khác, `x, y` không đổi và con trỏ vẫn nằm trong khung nhìn; `cancel` luôn nhả nút đang giữ.
-- [ ] Trang có các màn hình: thiết bị lạ, hiện 6 số, tạo khóa Face ID, vào máy, đang điều khiển, đã tắt. Thanh phím: gõ chữ, esc, tab, xóa, bốn mũi tên, ⌘ ⌥ ⌃ ⇧ giữ một lần, sao chép, dán, hoàn tác, thoát. Mọi chữ trên trang đặt bằng `textContent`.
-- [ ] Thấy FAIL, viết mã, thấy PASS, commit.
+- [x] Bài thử: từng cử chỉ ở trên; con trỏ không ra ngoài 0..1; sau `layout` với kích thước khác, `x, y` không đổi và con trỏ vẫn nằm trong khung nhìn; `cancel` luôn nhả nút đang giữ.
+- [x] Trang có các màn hình: thiết bị lạ, hiện 6 số, tạo khóa Face ID, vào máy, đang điều khiển, đã tắt. Thanh phím: gõ chữ, esc, tab, xóa, bốn mũi tên, ⌘ ⌥ ⌃ ⇧ giữ một lần, sao chép, dán, hoàn tác, thoát. Mọi chữ trên trang đặt bằng `textContent`.
+- [x] Thấy FAIL, viết mã, thấy PASS, commit.
 
 ### Task 8: Thử trọn luồng bằng trình duyệt thật
 
 **Files:** Create `test/e2e.mjs`, `test/mac.mjs` (đóng vai ứng dụng Mac qua ống dẫn, phát video thử do `ffmpeg` tạo lúc chạy).
 
-- [ ] Các tình huống trong Chromium cỡ màn hình iPhone với khóa Face ID giả lập: thêm thiết bị rồi thấy hình; mở lại chỉ cần Face ID; Dừng giữa lúc đang quét Face ID; Dừng khi đang điều khiển; rớt mạng giữa lúc gõ rồi tự nối lại, chữ đủ và không lặp; thiết bị thứ hai bị từ chối; cookie bị xóa thì phải duyệt lại; gõ câu mẫu và bấm Enter; trang không gọi ra ngoài `localhost`.
-- [ ] Chạy `node test/e2e.mjs`, mọi tình huống PASS. Chụp ảnh từng màn hình để xem lại bố cục. Commit.
+- [x] Các tình huống trong Chromium cỡ màn hình iPhone với khóa Face ID giả lập: thêm thiết bị rồi thấy hình; mở lại chỉ cần Face ID; Dừng giữa lúc đang quét Face ID; Dừng khi đang điều khiển; rớt mạng giữa lúc gõ rồi tự nối lại, chữ đủ và không lặp; thiết bị thứ hai bị từ chối; cookie bị xóa thì phải duyệt lại; gõ câu mẫu và bấm Enter; trang không gọi ra ngoài `localhost`.
+- [x] Chạy `node test/e2e.mjs`, mọi tình huống PASS. Chụp ảnh từng màn hình để xem lại bố cục. Commit.
 
 ### Task 9: Ứng dụng Mac
 
