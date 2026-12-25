@@ -5,6 +5,7 @@ import XCTest
 final class Phone: XCTestCase {
     private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     private var page: XCUIElement { safari.webViews.firstMatch }
+    private var glass: XCUIElement { page.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Màn hình MacBook'")).firstMatch }
     private var field: XCUIElement { page.textFields["Gõ chữ"] }
     private var keyboard: XCUIElement { safari.keyboards.firstMatch }
 
@@ -39,7 +40,7 @@ final class Phone: XCTestCase {
     private func see(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         guard !element.waitForExistence(timeout: 60) else { return }
         mac("shot not-there")
-        XCTFail("not there: \(element)", file: file, line: line)
+        XCTFail("not there: \(element) in \(page.debugDescription)", file: file, line: line)
     }
 
     private func until(_ what: String, _ check: () -> Bool, file: StaticString = #filePath, line: UInt = #line) {
@@ -120,7 +121,7 @@ final class Phone: XCTestCase {
     func test2FingersMoveThePointerAndClick() {
         mac("finder")
         until("the field is behind", { mac("active") == "false" })
-        let glass = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let finger = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
         var away = 1.0
         for _ in 0..<20 {
             let way = mac("way").split(separator: " ").compactMap { Double($0) }
@@ -129,21 +130,22 @@ final class Phone: XCTestCase {
             // As a person does it: look where the pointer is, move on, look again.
             let (dx, dy) = (way[0] * page.frame.width, way[1] * page.frame.width * 9 / 16)
             let least = max(1, 14 / hypot(dx, dy)) // the first 8 only wake the page up
-            glass.press(forDuration: 0, thenDragTo: glass.withOffset(CGVector(dx: dx * least, dy: dy * least)))
+            finger.press(forDuration: 0, thenDragTo: finger.withOffset(CGVector(dx: dx * least, dy: dy * least)))
         }
         mac("shot ngon-tay")
         XCTAssertLessThan(away, 0.03)
-        glass.tap()
+        finger.tap()
         until("the field is in front", { mac("active") == "true" })
     }
 
     func test3TwoFingersZoomThePictureAndNotThePage() {
+        see(glass)
         let (place, before) = (field.frame, patches)
-        page.pinch(withScale: 8, velocity: 8) // the two fingers begin only 8 points apart
+        glass.pinch(withScale: 8, velocity: 8)
         mac("shot phong-to")
         until("the picture is larger", { patches[1] > before[1] * 2 })
         XCTAssertEqual(field.frame, place)
-        page.pinch(withScale: 0.1, velocity: -2)
+        glass.pinch(withScale: 0.1, velocity: -2)
         until("the picture is as before", { abs(patches[1] - before[1]) < 60 })
         XCTAssertEqual(field.frame, place)
     }
@@ -210,7 +212,6 @@ final class Phone: XCTestCase {
         see(make)
         make.tap()
         showFace()
-        see(field)
         mac("shot nho")
 
         safari.terminate()
@@ -219,17 +220,18 @@ final class Phone: XCTestCase {
         see(login)
         login.tap()
         showFace()
-        see(field)
     }
 
-    /// The system asks first, in a window that belongs to no app.
+    /// The system asks first, in a window that belongs to no app. Then it looks at whoever is there.
     private func showFace() {
         let go = XCUIApplication(bundleIdentifier: "com.apple.springboard").otherElements["ASAuthorizationControllerContinueButton"]
         see(go)
         mac("shot hoi-face-id")
         go.tap()
-        sleep(2)
-        mac("face")
+        until("the phone is let in", {
+            mac("face")
+            return field.waitForExistence(timeout: 3)
+        })
     }
 
     func test9StopOnTheMac() {

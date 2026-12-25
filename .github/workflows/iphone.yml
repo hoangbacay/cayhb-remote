@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 30
     env:
       CAYHB_LIVE: 1
+      SHOTS: 1 # on trial
     steps:
       - name: Get the code
         run: |
