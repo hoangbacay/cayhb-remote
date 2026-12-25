@@ -1,24 +1,31 @@
 # cayhb-remote
 
-Xem và điều khiển MacBook từ trình duyệt trên iPhone, từ iOS 16 trở lên. iPhone không phải cài gì, không cần mua tên miền, gõ được tiếng Việt có dấu.
+Xem và điều khiển MacBook từ trình duyệt trên iPhone (iOS 16 trở lên) hoặc PC. Không phải cài gì trên iPhone hay PC, không cần mua tên miền, gõ được tiếng Việt có dấu.
 
-**Đang là bản thử.** Bản này chỉ mở trang ngay trên chính máy Mac, chưa ra Internet và chưa vào được từ iPhone. Chưa chạy trên MacBook hay iPhone thật.
+**Đang là bản thử.** Bản này chỉ mở trang ngay trên chính máy Mac, chưa ra Internet và chưa vào được từ iPhone hay PC. Chưa chạy trên MacBook, iPhone hay PC thật.
 
 ## Dùng thế nào
 
 1. Trên Mac, bấm biểu tượng màn hình trên thanh menu, chọn **Bật điều khiển từ xa**, rồi **Thêm thiết bị…**. Mac hiện mã 10 số.
-2. Trên iPhone, mở trang và nhập mã. iPhone hiện 6 số.
+2. Trên iPhone hoặc PC, mở trang và nhập mã. Trang hiện 6 số.
 3. Gõ 6 số đó trên Mac, chọn **Nhớ thiết bị này** hoặc **Chỉ lần này**.
-4. Nếu nhớ, iPhone tạo khóa bằng Face ID. Lần sau mở trang và quét mặt là vào.
+4. Nếu nhớ, iPhone tạo khóa bằng Face ID, PC tạo khóa bằng Windows Hello (quét mặt, vân tay hoặc mã PIN). Lần sau mở trang và xác nhận là vào. PC dùng chung thì chọn **Chỉ lần này**.
 
 Trong lúc bị điều khiển, Mac hiện dải đỏ có nút **Dừng**. Bấm Dừng là ngắt ngay và tắt truy cập cho tới khi chủ máy bật lại.
+
+### Trên PC
+
+- Trỏ chuột tới đâu trên hình thì con trỏ Mac tới đó. Có nhấp, nhấp phải, kéo và cuộn.
+- Bấm vào hình rồi gõ. Ctrl là ⌘, Alt là ⌥, phím Windows là ⌃. Để Unikey bật như bình thường.
+- Ctrl+C và Ctrl+V chép và dán ngay trên Mac. Muốn dán chữ của PC thì bấm chuột phải vào ô gõ chữ dưới hình, chọn Dán.
+- Nút **Toàn màn hình** đưa gần hết phím tắt sang Mac, kể cả Ctrl+W. Giữ Esc 2 giây để thoát.
 
 ## An toàn thế nào
 
 - Mặc định tắt. Thiết bị chưa được duyệt trên Mac thì không thấy hình, không điều khiển được.
-- Thiết bị đã nhớ cần cả khóa Face ID lẫn cookie. Xóa được từng thiết bị trong menu.
-- Phiên tự hết khi 10 phút không ai chạm iPhone, vào lại phải quét Face ID.
-- Hình và chữ được mã hóa từ iPhone tới Mac. Không ghi màn hình, chữ gõ, mã hay khóa vào nhật ký.
+- Thiết bị đã nhớ cần cả khóa Face ID hoặc Windows Hello lẫn cookie. Xóa được từng thiết bị trong menu.
+- Mỗi lúc chỉ một thiết bị điều khiển. Phiên tự hết khi 10 phút không ai dùng, vào lại phải xác nhận lại.
+- Hình và chữ được mã hóa từ iPhone hay PC tới Mac. Không ghi màn hình, chữ gõ, mã hay khóa vào nhật ký.
 - Phần nói chuyện với mạng bị nhốt riêng: không đọc được tệp khác, không chạy được chương trình khác, không tự chụp được màn hình. Nó chỉ nhận hình khi thiết bị được phép đang điều khiển.
 - Ai được cho điều khiển thì làm được mọi việc như người ngồi trước máy. Chỉ duyệt máy mình đang cầm trên tay.
 

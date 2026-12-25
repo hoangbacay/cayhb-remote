@@ -1,10 +1,10 @@
 # Bàn giao cayhb-remote
 
-**Cập nhật 25/12/2026 · Bản thử · Chưa chạy trên MacBook và iPhone thật, chưa ra Internet**
+**Cập nhật 25/12/2026 · Bản thử · Chưa chạy trên MacBook, iPhone và PC thật, chưa ra Internet**
 
-Mục tiêu: chủ máy dùng Safari trên iPhone để xem và điều khiển MacBook của mình, gõ đúng tiếng Việt, phản hồi nhanh, không ai khác vào được.
+Mục tiêu: chủ máy dùng Safari trên iPhone hoặc trình duyệt trên PC để xem và điều khiển MacBook của mình, gõ đúng tiếng Việt, phản hồi nhanh, không ai khác vào được.
 
-Đọc theo thứ tự: [yêu cầu bắt buộc và kết quả kiểm chứng](CLAUDE.md), [thiết kế đã duyệt](docs/superpowers/specs/2026-12-24-iphone-browser-remote-design.md), [kế hoạch](docs/superpowers/plans/2026-12-24-iphone-browser-remote.md), [những điều Claude tự quyết khi làm](docs/superpowers/plans/2026-12-24-decisions.md).
+Đọc theo thứ tự: [yêu cầu bắt buộc và kết quả kiểm chứng](CLAUDE.md), [thiết kế đã duyệt](docs/superpowers/specs/2026-12-24-iphone-browser-remote-design.md), [kế hoạch](docs/superpowers/plans/2026-12-24-iphone-browser-remote.md), [những điều Claude tự quyết khi làm](docs/superpowers/plans/2026-12-24-decisions.md). Phần cho PC có [thiết kế](docs/superpowers/specs/2026-12-25-pc-browser-design.md) và [kế hoạch](docs/superpowers/plans/2026-12-25-pc-browser.md) riêng.
 
 ## Ranh giới đang có hiệu lực
 
@@ -22,9 +22,9 @@ Mục tiêu: chủ máy dùng Safari trên iPhone để xem và điều khiển 
 | `mac/Sources/CayhbMac` | Chụp và nén màn hình, phím, chuột, bộ gõ, giữ máy thức, chạy phần mạng trong hộp cát |
 | `mac/Sources/cayhb-remote` | Menu, cửa sổ duyệt thiết bị, dải đỏ có nút Dừng |
 | `internal/gate` | Quyết định ai được vào: mã 10 số, 6 số xác nhận, Face ID, phiên |
-| `internal/device`, `internal/passkey`, `internal/limit` | Danh sách thiết bị đã nhớ, kiểm tra chữ ký Face ID, hạn mức thử |
+| `internal/device`, `internal/passkey`, `internal/limit` | Danh sách thiết bị đã nhớ, kiểm tra chữ ký Face ID và Windows Hello, hạn mức thử |
 | `internal/stream` | Hình và lệnh qua WebRTC, tự chỉnh độ nét theo mạng, lệnh đến đúng một lần |
-| `internal/page` | Trang web và các lời gọi của nó. Giao diện nằm trong `internal/page/static` |
+| `internal/page` | Trang web và các lời gọi của nó. Giao diện nằm trong `internal/page/static`. `desk.js` là phần chỉ chạy trên PC |
 | `internal/helper`, `cmd/cayhb-helper` | Ghép các phần trên thành tiến trình phần mạng |
 | `internal/link` | Ống dẫn giữa hai phần. Bài thử Go và Swift dùng chung dữ liệu mẫu |
 
@@ -35,12 +35,12 @@ Bản nháp cũ dùng Node và JPEG còn ở [wip/browser-host](https://github.c
 ```sh
 go vet ./... && go test -race ./...   # phần mạng
 node --test test/*.test.mjs           # gõ chữ, cử chỉ, phím của trang
-node test/e2e.mjs                     # 19 tình huống trọn luồng, cần Playwright, Chromium và ffmpeg
+node test/e2e.mjs                     # 32 tình huống trọn luồng, 13 cho PC, cần Playwright, Chromium và ffmpeg
 swift test --package-path mac         # ứng dụng Mac
 mac/build.sh                          # dựng build/cayhb-remote.app cho Intel, macOS 13
 ```
 
-Mỗi lần đẩy mã, [GitHub](.github/workflows/check.yml) chạy lại các bài trên máy của họ và quét lỗ hổng của thư viện. Trên một Mac Intel ảo, họ thử thật với màn hình, phím và chuột, gõ vào Safari, Chrome và TextEdit, có cả bộ gõ OpenKey, rồi đi trọn luồng bằng Safari (`mac/Tests/live/story.mjs`).
+Mỗi lần đẩy mã, [GitHub](.github/workflows/check.yml) chạy lại các bài trên máy của họ và quét lỗ hổng của thư viện. Trên một Mac Intel ảo, họ thử thật với màn hình, phím và chuột, gõ vào Safari, Chrome và TextEdit, có cả bộ gõ OpenKey, rồi đi trọn luồng bằng Safari, có chuột và bàn phím như trên PC (`mac/Tests/live/story.mjs`).
 
 Khi trang hay bài thử của nó thay đổi, [một lượt riêng](.github/workflows/iphone.yml) đi trọn luồng với Safari, bàn phím Telex và Face ID của iPhone giả lập (`mac/Tests/live/iphone.mjs`). Lượt này cần Mac ảo chip Apple, có lúc phải chờ lâu mới có máy.
 
@@ -50,7 +50,7 @@ Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay
 
 ## Giới hạn đã biết
 
-- Trang chỉ mở được ngay trên máy Mac, tại `http://localhost:8787`. iPhone chưa vào được cho tới khi có bước 2 bên dưới.
+- Trang chỉ mở được ngay trên máy Mac, tại `http://localhost:8787`. iPhone và PC chưa vào được cho tới khi có bước 2 bên dưới.
 - Safari không giữ cookie an toàn trên địa chỉ không mã hóa `http://localhost` ([lỗi của WebKit](https://bugs.webkit.org/show_bug.cgi?id=281149)). Vì vậy khi thử ngay trên máy Mac, Safari vào được nhưng không nhớ được thiết bị, còn Chrome thì nhớ. Khi trang có địa chỉ mã hóa ở bước 2 thì không còn vướng.
 - Mac đang ngủ thì không gọi dậy được. Trong phiên, Mac được giữ thức.
 - Con trỏ trên iPhone luôn là mũi tên. Chữ đang gõ hiện trên iPhone, kể cả mật khẩu.
@@ -59,6 +59,9 @@ Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay
 - iPhone lỡ xóa khóa Face ID trong mục Mật khẩu thì trang vẫn chỉ mời quét mặt. Xóa thiết bị đó trong menu trên Mac rồi thêm lại.
 - Hình chụp theo cỡ hiển thị, không theo từng điểm Retina, để máy Intel cũ chạy nhẹ. Phóng to thì chữ kém nét hơn.
 - Chỉ thấy màn hình chính, không có tiếng, không chép được tệp. Nút Chép và Dán làm việc ngay trên Mac. Chữ chép trên iPhone thì dán vào ô gõ được, chữ chép trên Mac thì chưa sang iPhone được. Phím tắt tính theo bàn phím kiểu Mỹ.
+- Trên PC, ngoài toàn màn hình thì trình duyệt giữ riêng Ctrl+W, Ctrl+T, Ctrl+N và Ctrl+Tab. Trang hỏi lại trước khi bị đóng. Ở toàn màn hình, Firefox và Safari không cho trang nhận phím Esc, bấm là thoát.
+- Trên PC, Ctrl+V dán chữ đã chép trên Mac. Muốn dán chữ của PC thì bấm chuột phải vào ô gõ chữ.
+- Phần cho PC mới thử trên Chromium và Safari. Unikey và Windows Hello mới thử bằng bản giả làm đúng các cách gõ và loại khóa của chúng. Chưa thử Edge và Firefox.
 - Mỗi lần dựng lại ứng dụng phải cấp lại hai quyền Ghi màn hình và Trợ năng, vì ứng dụng chỉ được ký riêng cho máy đó.
 - Phần mạng bị nhốt bằng `sandbox-exec`. Apple ghi công cụ này là lỗi thời nhưng macOS 13 tới 15 vẫn có.
 
@@ -67,5 +70,6 @@ Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay
 Mỗi việc cần chủ dự án đồng ý riêng.
 
 1. **Chạy trên MacBook thật, vẫn chỉ trong máy.** Cấp hai quyền, thử menu, dải đỏ và nút Dừng, gõ với bộ gõ đang dùng, đo tải CPU, xem màn hình khóa có mở được từ xa không.
-2. **Nhúng Tailscale để iPhone vào được từ xa.** Phải làm cùng lúc: giới hạn số kết nối của người lạ, lấy đúng địa chỉ người gọi sau trạm trung chuyển, nới luật hộp cát vừa đủ, có đường vòng khi hai máy không nối thẳng được. Mac có thể hỏi cho phép nhận kết nối đến, và từ macOS 15 hỏi thêm quyền Mạng nội bộ.
+2. **Nhúng Tailscale để iPhone và PC vào được từ xa.** Phải làm cùng lúc: giới hạn số kết nối của người lạ, lấy đúng địa chỉ người gọi sau trạm trung chuyển, nới luật hộp cát vừa đủ, có đường vòng khi hai máy không nối thẳng được. Mac có thể hỏi cho phép nhận kết nối đến, và từ macOS 15 hỏi thêm quyền Mạng nội bộ.
 3. **Thử trên iPhone thật.** Face ID và cookie của Safari, bàn phím tiếng Việt, xoay ngang, 4G/5G.
+4. **Thử trên PC thật.** Windows Hello, Unikey, Chrome và Edge, toàn màn hình.

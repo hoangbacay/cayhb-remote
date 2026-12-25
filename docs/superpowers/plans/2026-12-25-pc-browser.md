@@ -31,9 +31,9 @@
 
 **Interfaces:** Produces `passkeytest.NewRSA(site) *Phone`. `Register` trả khóa RSA là 256 byte của số n, e luôn là 65537. Khóa ES256 vẫn là 65 byte.
 
-- [ ] Bài thử `TestWindowsHello`: đăng ký, ký, xác nhận. Sai thử thách, sai chữ ký, khóa của máy khác đều bị từ chối.
-- [ ] Bài thử `TestRefusesOtherRSAKeys`: n 1024 bit, n có bit đầu bằng 0, e khác 65537, thiếu byte, chữ ký PSS đều bị từ chối.
-- [ ] Chạy, thấy hỏng. Viết `Register` và `Verify`. Chạy lại, thấy qua. Lưu.
+- [x] Bài thử `TestWindowsHello`: đăng ký, ký, xác nhận. Sai thử thách, sai chữ ký, khóa của máy khác đều bị từ chối.
+- [x] Bài thử `TestRefusesOtherRSAKeys`: n 1024 bit, n có bit đầu bằng 0, e khác 65537, thiếu byte, chữ ký PSS đều bị từ chối.
+- [x] Chạy, thấy hỏng. Viết `Register` và `Verify`. Chạy lại, thấy qua. Lưu.
 
 ### Task 2: Chuột trong Trackpad
 
@@ -41,8 +41,8 @@
 
 **Interfaces:** Produces `aim(x, y)` theo điểm trên khung hình, `press(b, f)`, `release(b, f)`, `wheel(x, y)`, `get pressed()`.
 
-- [ ] Bài thử: trỏ đúng chỗ khi hình có viền và khi phóng to, ra ngoài thì dừng ở mép, một nút mỗi lúc, `cancel` nhả nút, cuộn không quá 1000.
-- [ ] Chạy, thấy hỏng. Viết. Chạy lại, thấy qua. Lưu.
+- [x] Bài thử: trỏ đúng chỗ khi hình có viền và khi phóng to, ra ngoài thì dừng ở mép, một nút mỗi lúc, `cancel` nhả nút, cuộn không quá 1000.
+- [x] Chạy, thấy hỏng. Viết. Chạy lại, thấy qua. Lưu.
 
 ### Task 3: Phím của bàn phím thật
 
@@ -50,9 +50,9 @@
 
 **Interfaces:** Produces `pressed(event) → { k, f } | undefined`. `undefined` nghĩa là để cho ô gõ chữ.
 
-- [ ] Bài thử: phím có tên, Ctrl, Alt, Windows, CapsLock, chữ đã đổi bởi Shift, AltGr, phím không có `code`, `keyCode` 229, F11.
-- [ ] Bài thử: ký tự rỗng U+202F của OpenKey không sang Mac.
-- [ ] Chạy, thấy hỏng. Viết. Chạy lại, thấy qua. Lưu.
+- [x] Bài thử: phím có tên, Ctrl, Alt, Windows, CapsLock, chữ đã đổi bởi Shift, AltGr, phím không có `code`, `keyCode` 229, F11.
+- [x] Bài thử: ký tự rỗng U+202F của OpenKey không sang Mac.
+- [x] Chạy, thấy hỏng. Viết. Chạy lại, thấy qua. Lưu.
 
 ### Task 4: Trang trên PC
 
@@ -60,18 +60,18 @@
 
 **Interfaces:** Consumes Task 1 tới 3. Produces `DESK`, `NAME`, `LOCK` và `desk({ on, glass, field, pad, typist, press, draw, works, takeFlags })`.
 
-- [ ] Các tình huống trên Chromium cỡ PC: nhớ PC bằng khóa giả, chuột, kéo ra ngoài, bàn phím, Unikey giả, bộ gõ soạn dở, ngừng tay, bố cục 1280×720 và cửa sổ hẹp, toàn màn hình, hỏi lại khi đóng, PC chưa bật Windows Hello.
-- [ ] Chạy, thấy hỏng. Viết. Chạy lại cùng 19 tình huống cũ, thấy qua. Lưu.
+- [x] Các tình huống trên Chromium cỡ PC: nhớ PC bằng khóa giả, chuột, kéo ra ngoài, bàn phím, Unikey giả, bộ gõ soạn dở, ngừng tay, bố cục 1280×720 và cửa sổ hẹp, toàn màn hình, hỏi lại khi đóng, PC chưa bật Windows Hello.
+- [x] Chạy, thấy hỏng. Viết. Chạy lại cùng 19 tình huống cũ, thấy qua. Lưu.
 
 ### Task 5: Trên Mac ảo
 
 **Files:** Modify `mac/Tests/live/story.mjs`, `mac/Tests/CayhbMacTests/LiveTests.swift`, `mac/Sources/cayhb-remote/Menu.swift`, `internal/helper/helper.go`.
 
-- [ ] Chuột thật của Safari đi hết đường tới ô nhập trên Mac. Chữ sang từng nửa từ vì ngừng tay vẫn đúng.
-- [ ] Lời trên Mac nói về thiết bị, không chỉ iPhone.
+- [x] Chuột thật của Safari đi hết đường tới ô nhập trên Mac. Chữ sang từng nửa từ vì ngừng tay vẫn đúng.
+- [x] Lời trên Mac nói về thiết bị, không chỉ iPhone.
 - [ ] Đẩy lên, đọc kết quả của Mac ảo và iPhone giả lập.
 
 ### Task 6: Cố ý làm hỏng, tài liệu
 
-- [ ] Làm hỏng từng chỗ mới, bài thử phải bắt được.
+- [x] Làm hỏng từng chỗ mới, bài thử phải bắt được.
 - [ ] Cập nhật `README.md`, `HANDOFF.md`, `CLAUDE.md` và bảng quyết định.

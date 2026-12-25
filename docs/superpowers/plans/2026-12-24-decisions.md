@@ -27,6 +27,17 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Phiên tự hết khi 10 phút không ai chạm iPhone | Safari giữ iPhone sáng mãi khi đang chiếu hình trực tiếp. iPhone để quên trên bàn thì ai cầm lên cũng điều khiển được Mac, còn Mac thì thức cả đêm | Chỉ ngồi xem thì 10 phút phải chạm một lần, không thì quét Face ID lại |
 | Hình hiện ngay khi tới, không để dành | Trễ ít nhất | Mạng chập chờn thì hình kém mượt hơn chút |
 
+## Phần cho PC
+
+Những điều đã có trong [thiết kế cho PC](../specs/2026-12-25-pc-browser-design.md), mục "Claude tự quyết, chủ máy sửa được", không nhắc lại ở đây.
+
+| Quyết định | Vì sao | Nếu sai thì mất gì |
+| --- | --- | --- |
+| Coi là PC khi trình duyệt báo có chuột. MacBook khác hay iPad gắn chuột cũng vào cách này | Không dựa vào tên trình duyệt, vì tên đó hay sai | Tên gợi ý khi thêm là "PC", sửa được trước khi gửi |
+| Ctrl cùng nút cuộn không làm gì | Trên PC đó là phóng to trang. Sang Mac thì thành thao tác khác | Muốn phóng to trong ứng dụng Mac thì dùng Ctrl và dấu cộng |
+| Đang giữ một nút chuột thì nút kia không tính | Phần Mac chỉ nhớ một nút đang giữ | Không có |
+| Khóa RSA chỉ nhận đúng một dạng: 2048 bit, số mũ 65537 | Windows Hello dùng dạng này. Nhận ít dạng thì ít chỗ sai | Loại khóa khác thì chọn Chỉ lần này |
+
 ## An toàn
 
 | Quyết định | Vì sao | Nếu sai thì mất gì |
