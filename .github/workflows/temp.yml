@@ -21,7 +21,8 @@ jobs:
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - run: swift build --package-path mac --build-tests 2>&1 | grep -a "error\|warning: var\|Compiling\|Complete" | tail -15
+      - run: |
+          swift build --package-path mac --build-tests 2>&1 | grep -a "error\|Compiling\|Complete" | tail -15
       - run: |
           run() { swift test --skip-build --package-path mac --filter "LiveTests/$1" 2>&1 | grep -a "TEMP\|error:\|passed\|failed" | grep -v "Suite\|0 tests"; }
           if [ "$WHAT" = web ]; then run testTypesAPassword; exit; fi
