@@ -141,8 +141,11 @@ export class Trackpad {
   aim(x, y) {
     if (this.#mode !== 'idle') return
     const { width, height } = this.#fit()
-    this.#x = short(between(0, (x - this.#left) / (width * this.#zoom), 1))
-    this.#y = short(between(0, (y - this.#top) / (height * this.#zoom), 1))
+    x = short(between(0, (x - this.#left) / (width * this.#zoom), 1))
+    y = short(between(0, (y - this.#top) / (height * this.#zoom), 1))
+    if (x === this.#x && y === this.#y) return
+    this.#x = x
+    this.#y = y
     this.#sendMove(false)
   }
 

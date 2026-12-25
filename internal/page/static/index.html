@@ -31,14 +31,14 @@
 
     <section id="enroll" hidden>
       <h1>MacBook đã cho phép</h1>
-      <p>Tạo khóa bằng Face ID để lần sau chỉ cần quét mặt là vào.</p>
-      <button id="make" type="button">Tạo khóa Face ID</button>
+      <p>Tạo khóa bằng <span class="lock">Face ID</span> để lần sau vào ngay, không phải duyệt lại.</p>
+      <button id="make" type="button">Tạo khóa <span class="lock">Face ID</span></button>
     </section>
 
     <section id="known" hidden>
       <h1>Thiết bị đã được nhớ</h1>
       <p id="who"></p>
-      <button id="login" type="button">Vào bằng Face ID</button>
+      <button id="login" type="button">Vào bằng <span class="lock">Face ID</span></button>
     </section>
 
     <section id="off" hidden>
@@ -48,7 +48,7 @@
 
     <section id="broken" hidden>
       <h1>Không gọi được tới MacBook</h1>
-      <p>Kiểm tra mạng của iPhone và xem MacBook có đang mở không. Trang này sẽ tự thử lại.</p>
+      <p>Kiểm tra mạng của thiết bị này và xem MacBook có đang mở không. Trang này sẽ tự thử lại.</p>
     </section>
 
     <p id="notice" role="alert"></p>
@@ -83,6 +83,7 @@
         <button type="button" data-command="c">Chép</button>
         <button type="button" data-command="v">Dán</button>
         <button type="button" data-command="z">Hoàn tác</button>
+        <button type="button" id="full" aria-pressed="false" hidden>Toàn màn hình</button>
         <button type="button" id="leave">Thoát</button>
       </div>
     </div>

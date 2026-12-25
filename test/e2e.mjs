@@ -1,4 +1,5 @@
-// The whole way in a real browser the size of an iPhone: page, simulated Face ID, network part, stand-in Mac.
+// The whole way in a real browser the size of an iPhone, then as on a PC: page, simulated Face ID or
+// Windows Hello, network part, stand-in Mac.
 // Needs Go, ffmpeg and Playwright on the development machine. SHOTS=folder keeps a picture of every screen.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -50,10 +51,13 @@ after(async () => {
   Mac.clean()
 })
 
-// Phone is one browser with its own cookies and its own Face ID.
+const PC = 'Desktop Chrome'
+
+// Phone is one browser with its own cookies and its own Face ID. With the name PC it is one on Windows.
 class Phone {
   static async open(name = 'iPhone 15') {
     const phone = new Phone()
+    phone.lock = name === PC ? 'Windows Hello' : 'Face ID'
     phone.context = await browser.newContext({ ...devices[name], locale: 'vi-VN' })
     phone.context.setDefaultTimeout(10_000)
     phone.page = await phone.context.newPage()
@@ -61,8 +65,7 @@ class Phone {
     phone.trouble = []
     phone.page.on('pageerror', e => phone.trouble.push(`error: ${e.message}`))
     phone.page.on('console', m => {
-      // The browser reports refusals, which some tests provoke, and keys other than ES256, the one every iPhone makes.
-      const expected = /^Failed to load resource|pubKeyCredParams is missing at least one/
+      const expected = /^Failed to load resource/ // some tests provoke refusals
       if (['error', 'warning'].includes(m.type()) && !expected.test(m.text())) phone.trouble.push(m.text())
     })
     phone.page.on('request', r => {
@@ -146,6 +149,13 @@ class Phone {
     })
   }
 
+  // Keys as an input method presses them: they come from no place on the keyboard.
+  async made(key, vk, modifiers = 0) {
+    const same = { key, code: '', windowsVirtualKeyCode: vk, modifiers }
+    await this.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...same })
+    await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...same })
+  }
+
   async close() {
     await this.context.close()
     assert.deepEqual(this.trouble, [])
@@ -153,7 +163,7 @@ class Phone {
 }
 
 // Runs a test with a fresh Mac and one phone.
-const story = (name, body) => test(name, async () => {
+const story = (name, body, kind) => test(name, async () => {
   const mac = await new Mac(frames).start()
   const phones = []
   const another = async kind => {
@@ -162,7 +172,7 @@ const story = (name, body) => test(name, async () => {
     return phone
   }
   try {
-    await body(mac, await another(), another)
+    await body(mac, await another(kind), another)
   } catch (e) {
     if (process.env.SHOTS) await phones[0]?.shot(`hong-${name.slice(0, 30).replaceAll(' ', '-')}`).catch(() => {})
     e.message += `\n  sổ ghi của phần mạng:\n${mac.log}`
@@ -175,6 +185,8 @@ const story = (name, body) => test(name, async () => {
   // The network part only notes what happened.
   for (const secret of [...mac.secrets ?? [], ...sentences]) assert.ok(!mac.log.includes(secret), `the log has ${secret}`)
 })
+
+const onPC = (name, body) => story(`PC: ${name}`, body, PC)
 
 async function ask(mac, phone, name) {
   mac.send({ t: 'pair-open' })
@@ -192,7 +204,7 @@ async function ask(mac, phone, name) {
 async function remember(mac, phone) {
   const { id, digits } = await ask(mac, phone)
   mac.send({ t: 'pair-answer', id, digits, allow: true, keep: true })
-  await phone.button('Tạo khóa Face ID').click()
+  await phone.button(`Tạo khóa ${phone.lock}`).click()
   await mac.expect('session', m => m.on)
   await phone.picture()
 }
@@ -244,7 +256,7 @@ story('không quét được Face ID thì không vào', async (mac, phone) => {
   await comeBack(mac, phone)
   await phone.cdp.send('WebAuthn.setUserVerified', { authenticatorId: phone.faceId, isUserVerified: false })
   await phone.button('Vào bằng Face ID').click()
-  await phone.page.getByText('Chưa quét được Face ID').waitFor()
+  await phone.page.getByText('Chưa xác nhận được bằng Face ID').waitFor()
   await phone.shot('6-chua-quet-duoc')
   assert.equal(mac.session, false)
   await phone.cdp.send('WebAuthn.setUserVerified', { authenticatorId: phone.faceId, isUserVerified: true })
@@ -331,7 +343,7 @@ story('phiên hết trên Mac thì trang nói rõ và phải quét lại Face ID
   }), token)
   await phone.sees('Thiết bị đã được nhớ')
   // The page cannot know which of the two it was.
-  await phone.page.getByText('Phiên trước đã hết. MacBook tự ngắt khi rời trang này quá 1 phút, hoặc 10 phút không ai chạm iPhone.').waitFor()
+  await phone.page.getByText('Phiên trước đã hết. MacBook tự ngắt khi rời trang này quá 1 phút, hoặc 10 phút không ai dùng.').waitFor()
   await phone.shot('18-phien-da-het')
   assert.equal(mac.session, false)
   await phone.button('Vào bằng Face ID').click()
@@ -646,7 +658,7 @@ story('bố cục khi mở bàn phím và khi xoay ngang', async (mac, phone, an
     assert.ok(Math.abs(picture.w / picture.h - 1.6) < 0.01, `${name}: the picture is stretched`)
     const hint = phone.page.locator('#hint')
     if (await hint.isVisible()) assert.ok((await hint.boundingBox()).y >= picture.y + picture.h - 0.5, `${name}: the picture covers a part of the hint`)
-    const all = await phone.page.locator('#bar button, #bar input').evaluateAll(list => list.map(e => {
+    const all = await phone.page.locator('#bar :is(button, input):visible').evaluateAll(list => list.map(e => {
       const r = e.getBoundingClientRect()
       return { name: e.getAttribute('aria-label') ?? e.textContent, x: r.x, y: r.y, right: r.right, bottom: r.bottom, wide: e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON' }
     }))
@@ -675,4 +687,322 @@ story('bố cục khi mở bàn phím và khi xoay ngang', async (mac, phone, an
   await phone.page.setViewportSize({ width: 320, height: 454 }) // the smallest iPhone
   await pause(200)
   await fits(phone, '17-man-hinh-nho')
+})
+
+// From here on with the mouse and the keyboard of a PC.
+
+const keysOf = mac => mac.inputs.splice(0).filter(i => i.t === 'key' && i.down).map(i => `${i.k}${i.f ? `/${i.f}` : ''}`).join(' ')
+
+// The place on the page of a place on the Mac.
+async function spot(phone, x, y) {
+  const { picture } = await phone.pointer()
+  return [picture.x + picture.w * x, picture.y + picture.h * y]
+}
+
+onPC('nhớ bằng Windows Hello, lần sau vào bằng Windows Hello', async (mac, phone) => {
+  await phone.sees('Thiết bị này chưa được phép')
+  const { id, digits, name } = await ask(mac, phone)
+  assert.equal(name, 'PC')
+  mac.send({ t: 'pair-answer', id, digits, allow: true, keep: true })
+  await phone.sees('MacBook đã cho phép')
+  await phone.shot('20-pc-tao-khoa')
+  assert.doesNotMatch(await phone.page.locator('#door').innerText(), /Face ID|iPhone/)
+  await phone.button('Tạo khóa Windows Hello').click()
+  await mac.expect('session', m => m.on)
+  await phone.picture()
+  await comeBack(mac, phone)
+  await phone.sees('Thiết bị đã được nhớ')
+  await phone.button('Vào bằng Windows Hello').click()
+  await mac.expect('session', m => m.on)
+  await phone.picture()
+})
+
+onPC('chưa bật Windows Hello thì trang nói phải làm gì', async (mac, phone) => {
+  await phone.cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: phone.faceId })
+  await phone.cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasUserVerification: false } })
+  const { id, digits } = await ask(mac, phone)
+  mac.send({ t: 'pair-answer', id, digits, allow: true, keep: true })
+  await phone.button('Tạo khóa Windows Hello').click()
+  await phone.page.getByText('Thiết bị này chưa bật Windows Hello.').waitFor()
+  await phone.sees('Thiết bị này chưa được phép')
+  assert.equal(mac.session, false)
+})
+
+onPC('chuột trên hình', async (mac, phone) => {
+  await remember(mac, phone)
+  const { mouse } = phone.page
+  mac.inputs.length = 0
+  await mouse.move(...await spot(phone, 0.25, 0.75))
+  await mac.until('the pointer', () => Math.abs((mac.inputs.at(-1)?.x ?? 0) - 0.25) < 0.001)
+  assert.ok(Math.abs(mac.inputs.at(-1).y - 0.75) < 0.001, JSON.stringify(mac.inputs.at(-1)))
+  const { tip } = await phone.pointer()
+  const [x, y] = await spot(phone, 0.25, 0.75)
+  assert.ok(Math.abs(tip.x - x) < 1 && Math.abs(tip.y - y) < 1, 'the drawn pointer is under the mouse')
+  assert.equal(await phone.page.locator('#glass').evaluate(e => getComputedStyle(e).cursor), 'none', 'there are two pointers')
+
+  mac.kinds()
+  await mouse.down()
+  await mouse.up()
+  await mac.until('a click', () => mac.inputs.length === 2)
+  assert.deepEqual(mac.inputs.map(i => [i.t, i.b ?? 0, i.f ?? 0]), [['down', 0, 0], ['up', 0, 0]])
+  mac.kinds()
+
+  // Ctrl and Shift on the PC are Command and Shift on the Mac.
+  await phone.page.evaluate(() => addEventListener('contextmenu', e => { globalThis.menu = !e.defaultPrevented }))
+  await phone.page.keyboard.down('Control')
+  await phone.page.keyboard.down('Shift')
+  await mouse.down({ button: 'right' })
+  await mouse.up({ button: 'right' })
+  await phone.page.keyboard.up('Shift')
+  await phone.page.keyboard.up('Control')
+  await mac.until('a right click', () => mac.inputs.length === 2)
+  assert.ok(mac.inputs.every(i => i.b === 1 && i.f === 9), JSON.stringify(mac.inputs))
+  assert.equal(await phone.page.evaluate(() => globalThis.menu), false, 'the menu of the browser covers the Mac')
+  mac.kinds()
+
+  // Drag to a place outside of the picture, and let go there.
+  await mouse.down()
+  await mouse.move(...await spot(phone, 0.5, 0.9), { steps: 5 })
+  const { width, height } = phone.page.viewportSize()
+  await mouse.move(width - 3, height - 3, { steps: 5 })
+  await mouse.up()
+  await mac.until('the end of the drag', () => mac.inputs.at(-1)?.t === 'up')
+  assert.equal(mac.inputs.at(-1).y, 1)
+  assert.equal(mac.kinds(), 'down move up')
+  await mouse.move(width - 30, height - 5, { steps: 5 })
+  await pause(150)
+  assert.equal(mac.kinds(), '', 'the mouse is on the keys, not on the Mac')
+
+  // Two buttons at once: the Mac holds none afterwards.
+  await mouse.move(...await spot(phone, 0.5, 0.5))
+  await pause(100)
+  mac.kinds()
+  await mouse.down()
+  await mouse.down({ button: 'right' })
+  await mouse.up()
+  await mouse.up({ button: 'right' })
+  await mouse.down({ button: 'middle' })
+  await mouse.up({ button: 'middle' })
+  await pause(200)
+  assert.deepEqual(mac.inputs.filter(i => i.t !== 'move').map(i => `${i.t}${i.b ?? 0}`), ['down0', 'up0'])
+  mac.kinds()
+
+  await mouse.wheel(0, 120)
+  await mac.until('scrolling', () => mac.inputs.length === 1)
+  assert.deepEqual([mac.inputs[0].t, mac.inputs[0].y], ['wheel', 120])
+  mac.kinds()
+  await phone.page.keyboard.down('Control')
+  await mouse.wheel(0, 120)
+  await phone.page.keyboard.up('Control')
+  await pause(200)
+  assert.equal(mac.kinds(), '', 'Ctrl and the wheel zoom on a PC, and the Mac knows no such thing')
+
+  // The page goes out of sight while the button is held.
+  await mouse.down()
+  await mac.until('the button', () => mac.inputs.some(i => i.t === 'down'))
+  await phone.page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await mac.until('the button let go', () => mac.inputs.some(i => i.t === 'up'))
+  await mouse.up()
+})
+
+onPC('gõ thẳng sang Mac, phím và phím tắt', async (mac, phone) => {
+  await remember(mac, phone)
+  const { keyboard, mouse } = phone.page
+  let loads = 0
+  phone.page.on('load', () => loads++)
+
+  // Without a click it works too: the button that was pressed last has the keyboard then.
+  await keyboard.type('xin ')
+  await mac.until('the first word', () => mac.text === 'xin ')
+  await mouse.click(...await spot(phone, 0.4, 0.4))
+  await mac.until('the click', () => mac.inputs.at(-1)?.t === 'up')
+  await keyboard.type('Hello, world 123')
+  await keyboard.press('Enter')
+  await mac.until('Return', () => mac.lines.length === 1)
+  assert.deepEqual(mac.lines, ['xin Hello, world 123'])
+
+  // Backspace first takes back what stands in the field, then what the Mac had before.
+  mac.field = [...'cũ']
+  await keyboard.type('ab c')
+  for (let i = 0; i < 5; i++) await keyboard.press('Backspace')
+  await mac.until('Delete', () => mac.text === 'c')
+  mac.inputs.length = 0
+
+  const expect = async (want, ...press) => {
+    for (const key of press) await keyboard.press(key)
+    const count = want.split(' ').length
+    await mac.until(want, () => mac.inputs.filter(i => i.t === 'key' && i.down).length >= count)
+    await pause(50)
+    assert.equal(keysOf(mac), want)
+  }
+  await expect('8/8 9/8', 'Control+c', 'Control+v')
+  await expect('6/9', 'Control+Shift+z')
+  await expect('123/1 124/4', 'Shift+ArrowLeft', 'Alt+ArrowRight')
+  await expect('53 48 117 115 119 116 121', 'Escape', 'Tab', 'Delete', 'Home', 'End', 'PageUp', 'PageDown')
+  await expect('96 15/8 45/8', 'F5', 'Control+r', 'Control+n')
+  await expect('36/1', 'Shift+Enter')
+  assert.equal(loads, 0, 'the page was loaded again')
+  assert.equal(await phone.field.evaluate(e => e === document.activeElement), true)
+
+  // A key on the bar holds for one key of the keyboard.
+  await phone.button('Control').click()
+  await expect('126/2', 'ArrowUp')
+  await phone.button('Command').click()
+  await expect('49/8', 'Space')
+  assert.equal(await phone.field.inputValue(), '')
+
+  // An arrow first finishes the word that is being typed.
+  mac.field = []
+  await keyboard.type('dở')
+  await keyboard.press('ArrowLeft')
+  await mac.until('the word and the arrow', () => mac.inputs.at(-1)?.t === 'key')
+  assert.equal(mac.text, 'dở')
+  assert.deepEqual(mac.inputs.map(i => i.t), ['text', 'key', 'key'])
+})
+
+onPC('ngừng tay thì từ đang gõ dở cũng sang Mac', async (mac, phone) => {
+  await remember(mac, phone)
+  const { keyboard } = phone.page
+  await keyboard.type('safa')
+  await pause(500)
+  assert.equal(mac.text, '')
+  await mac.until('the half word', () => mac.text === 'safa')
+  await keyboard.type('ri ')
+  await mac.until('the whole word', () => mac.text === 'safari ')
+  assert.equal(mac.inputs.some(i => i.t === 'erase'), false)
+})
+
+// Types as a person does with Unikey or OpenKey: the letter comes from the keyboard, then the program
+// takes it back and writes the one with marks. How it does that differs.
+const remedies = {
+  'xóa rồi viết lại': async (phone, letters) => {
+    await phone.made('Backspace', 8)
+    await phone.page.keyboard.insertText(letters)
+  },
+  'thêm ký tự rỗng rồi xóa': async (phone, letters) => {
+    await phone.page.keyboard.insertText('\u202f')
+    await phone.made('Backspace', 8)
+    await phone.made('Backspace', 8)
+    await phone.page.keyboard.insertText(letters)
+  },
+  'bôi đen rồi viết đè': async (phone, letters) => {
+    await phone.made('ArrowLeft', 37, 8)
+    await phone.page.keyboard.insertText(letters)
+  },
+  'dán': async (phone, letters) => {
+    await phone.made('Backspace', 8)
+    await phone.page.evaluate(text => navigator.clipboard.writeText(text), letters)
+    await phone.made('Insert', 45, 8)
+  },
+}
+for (const [way, correct] of Object.entries(remedies)) {
+  onPC(`gõ tiếng Việt với Unikey, ${way}`, async (mac, phone) => {
+    await phone.context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await remember(mac, phone)
+    await phone.page.mouse.click(...await spot(phone, 0.5, 0.5))
+    const list = sentences.slice(0, 5)
+    for (const [i, sentence] of list.entries()) {
+      for (const [j, letter] of [...sentence].entries()) {
+        const plain = letter.normalize('NFD').replace(/\p{M}/gu, '').replace('đ', 'd').replace('Đ', 'D')
+        if (/^[ -~]$/.test(plain)) await phone.page.keyboard.press(plain === ' ' ? 'Space' : plain)
+        else await phone.page.keyboard.insertText(plain)
+        if (i === 1 && j % 9 === 4) await pause(1100) // thinks for a while in the middle of a word
+        if (plain !== letter) await correct(phone, letter)
+      }
+      await phone.page.keyboard.press('Enter')
+    }
+    await mac.until('all sentences', () => mac.lines.length === list.length)
+    assert.deepEqual(mac.lines, list)
+    assert.equal(mac.inputs.some(i => i.t === 'key' && i.k !== 36), false, 'keys of the input method went to the Mac')
+  })
+}
+
+onPC('bộ gõ có sẵn của Windows đang soạn dở mà bấm phím khác', async (mac, phone) => {
+  await remember(mac, phone)
+  const compose = (text, at = text.length) => phone.cdp.send('Input.imeSetComposition', { text, selectionStart: at, selectionEnd: at })
+  await phone.page.mouse.click(...await spot(phone, 0.5, 0.5))
+  await mac.until('the click', () => mac.inputs.at(-1)?.t === 'up')
+  mac.inputs.length = 0
+  for (const text of ['t', 'to', 'tô', 'tôi']) await compose(text)
+  assert.equal(mac.text, '')
+  await phone.page.keyboard.press('ArrowLeft')
+  await mac.until('the arrow', () => mac.inputs.at(-1)?.t === 'key')
+  assert.equal(mac.text, 'tôi')
+  assert.deepEqual(mac.inputs.map(i => i.t), ['text', 'key', 'key'])
+  assert.equal(await phone.field.inputValue(), '')
+  await compose('đi')
+  await phone.cdp.send('Input.insertText', { text: 'đi' })
+  await phone.page.keyboard.press('Space')
+  await mac.until('the next word', () => mac.text === 'tôiđi ')
+})
+
+onPC('hình chiếm gần hết cửa sổ, cửa sổ hẹp vẫn đủ phím', async (mac, phone) => {
+  await remember(mac, phone)
+  for (const [name, width, height] of [['21-pc', 1280, 720], ['22-pc-lon', 1920, 1080], ['23-pc-hep', 700, 520]]) {
+    await phone.page.setViewportSize({ width, height })
+    await pause(200)
+    const { glass, picture } = await phone.pointer()
+    assert.ok(Math.abs(picture.w / picture.h - 1.6) < 0.01, `${name}: the picture is stretched`)
+    assert.ok(picture.x >= -0.5 && picture.y >= -0.5 && picture.x + picture.w <= glass.w + 0.5 && picture.y + picture.h <= glass.h + 0.5, `${name}: the picture is cut off`)
+    const parts = await phone.page.locator('#bar :is(button, input):visible').evaluateAll(list => list.map(e => {
+      const r = e.getBoundingClientRect()
+      return { name: e.getAttribute('aria-label') ?? e.textContent, x: r.x, y: r.y, right: r.right, bottom: r.bottom, wide: e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON' }
+    }))
+    assert.equal(parts.length, 18)
+    for (const p of parts) {
+      assert.ok(p.x >= 0 && p.right <= width && p.y >= glass.y + glass.h - 0.5 && p.bottom <= height && !p.wide, `${name}: "${p.name}" does not fit ${JSON.stringify(p)}`)
+      assert.ok(p.right - p.x >= 24 && p.bottom - p.y >= 24, `${name}: "${p.name}" is too small`)
+    }
+    if (width >= 1280) assert.ok(glass.h > height - 60, `${name}: the picture gets only ${glass.h} of ${height}`)
+    assert.equal(await phone.page.locator('#hint').isVisible(), false, 'it explains fingers')
+    await phone.shot(name)
+  }
+})
+
+onPC('toàn màn hình', async (mac, phone) => {
+  await phone.page.addInitScript(() => {
+    globalThis.locked = []
+    Object.defineProperty(navigator, 'keyboard', { value: { lock: async codes => { globalThis.locked.push(...codes) } } })
+  })
+  await phone.page.reload()
+  await remember(mac, phone)
+  const full = () => phone.page.evaluate(() => Boolean(document.fullscreenElement))
+  await phone.button('Toàn màn hình').click()
+  await phone.page.waitForFunction(() => document.fullscreenElement)
+  await phone.page.waitForFunction(() => globalThis.locked.length)
+  assert.deepEqual(await phone.page.evaluate(() => globalThis.locked), ['Escape'], 'Escape leaves instead of going to the Mac')
+  assert.equal(await phone.button('Toàn màn hình').getAttribute('aria-pressed'), 'true')
+  await phone.page.keyboard.type('vẫn gõ được ')
+  await mac.until('the text', () => mac.text === 'vẫn gõ được ')
+  await phone.button('Toàn màn hình').click()
+  await phone.page.waitForFunction(() => !document.fullscreenElement)
+  assert.equal(await phone.button('Toàn màn hình').getAttribute('aria-pressed'), 'false')
+
+  await phone.button('Toàn màn hình').click()
+  await phone.page.waitForFunction(() => document.fullscreenElement)
+  await phone.button('Thoát').click()
+  await phone.sees('Thiết bị đã được nhớ')
+  await pause(200)
+  assert.equal(await full(), false)
+})
+
+onPC('lỡ đóng trang thì trình duyệt hỏi lại', async (mac, phone) => {
+  await remember(mac, phone)
+  await phone.page.mouse.click(...await spot(phone, 0.5, 0.5)) // browsers ask only whoever has done something
+  const asked = phone.page.waitForEvent('dialog')
+  await phone.page.close({ runBeforeUnload: true })
+  const dialog = await asked
+  assert.equal(dialog.type(), 'beforeunload')
+  await dialog.dismiss()
+  await phone.page.keyboard.type('còn đây ')
+  await mac.until('the text', () => mac.text === 'còn đây ')
+
+  await phone.button('Thoát').click()
+  await phone.sees('Thiết bị đã được nhớ')
+  await phone.page.mouse.click(5, 5)
+  phone.page.on('dialog', d => phone.trouble.push('asks although nothing is running'))
+  await phone.page.goto('about:blank')
 })

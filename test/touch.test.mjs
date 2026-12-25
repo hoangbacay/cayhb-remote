@@ -216,6 +216,8 @@ test('the pointer is where the mouse is', () => {
   assert.deepEqual(hand.sent, [{ t: 'move', x: 0.25, y: 0.25 }])
   assert.deepEqual(hand.sure, [false])
   assert.deepEqual(hand.spot(), { x: side + 256, y: 160 })
+  hand.pad.aim(side + 256, 160)
+  assert.equal(hand.sent.length, 1, 'a mouse that stays where it is says nothing')
   for (const [x, y, want] of [[0, 700, [0, 1]], [1280, -50, [1, 0]]]) {
     hand.pad.aim(x, y)
     assert.deepEqual([hand.pad.state.x, hand.pad.state.y], want, 'it stops at the edge of the picture')

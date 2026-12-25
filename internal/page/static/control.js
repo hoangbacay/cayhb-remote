@@ -1,4 +1,6 @@
 import { call } from './call.js'
+import { desk } from './desk.js'
+import { DESK } from './device.js'
 import { COMMAND, KEYS, keyFor } from './keys.js'
 import { Line } from './line.js'
 import { Trackpad } from './touch.js'
@@ -127,7 +129,7 @@ export function control(token, over) {
     return again
   }
 
-  const keyAt = e => e.target.closest('#keys button:not(#leave)')
+  const keyAt = e => e.target.closest('#keys :is([data-key], [data-flag], [data-command])')
   const rest = () => clearTimeout(repeating)
 
   on($('keys'), 'touchstart', e => {
@@ -159,7 +161,7 @@ export function control(token, over) {
 
   function act(m, sure) {
     if (m.t === 'down') finish()
-    if (flags && (m.t === 'down' || m.t === 'up')) m = { ...m, f: flags }
+    if (flags && (m.t === 'down' || m.t === 'up')) m = { ...m, f: flags | m.f }
     wire.send(m, sure)
     if (m.t === 'up') takeFlags()
   }
@@ -226,12 +228,14 @@ export function control(token, over) {
     rest()
     setFlags(0)
     video.srcObject = null
+    if (document.fullscreenElement) document.exitFullscreen()
     field.value = ''
     field.blur()
     view.hidden = true
     over(reason)
   }
 
+  if (DESK) desk({ on, glass, field, pad, typist, press, draw, works: () => works, takeFlags })
   $('state').textContent = 'Đang nối tới MacBook…'
   view.hidden = false
   layout()
