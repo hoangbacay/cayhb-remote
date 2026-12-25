@@ -21,6 +21,7 @@ import (
 const (
 	pairTime = 120 * time.Second // for the code, for the owner's answer and for each Face ID challenge
 	dropTime = 60 * time.Second  // how long a session waits for a lost phone
+	idleTime = 10 * time.Minute  // how long it lasts when nobody touches the phone
 	maxWrong = 3                 // wrong tries at the six digits
 )
 
@@ -157,6 +158,7 @@ type Session struct {
 	cancel context.CancelFunc
 	links  int         // live connections
 	grace  *time.Timer // runs while there are none
+	idle   *time.Timer // runs since somebody touched the phone
 }
 
 // open starts a session. The same device may take over its own older session.
@@ -167,6 +169,7 @@ func (g *Gate) open(token, deviceID, name string) string {
 	s := &Session{gate: g, token: token, device: deviceID}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.grace = time.AfterFunc(dropTime, s.expire)
+	s.idle = time.AfterFunc(idleTime, s.tire)
 	g.session = s
 	g.mac.Session(g.round, true, name)
 	return token
@@ -188,12 +191,21 @@ func (g *Gate) end() {
 func (s *Session) close() {
 	s.cancel()
 	s.grace.Stop()
+	s.idle.Stop()
 }
 
 func (s *Session) expire() {
 	s.gate.mu.Lock()
 	defer s.gate.mu.Unlock()
 	if s.gate.session == s && s.links == 0 {
+		s.gate.end()
+	}
+}
+
+func (s *Session) tire() {
+	s.gate.mu.Lock()
+	defer s.gate.mu.Unlock()
+	if s.gate.session == s {
 		s.gate.end()
 	}
 }
@@ -219,6 +231,10 @@ func (g *Gate) Leave(token string) {
 
 // Context ends with the session.
 func (s *Session) Context() context.Context { return s.ctx }
+
+// Used reports that somebody touched the phone. Safari keeps the screen on while it shows the Mac,
+// so a phone that was left on a table would never lock and stay open to whoever picks it up.
+func (s *Session) Used() { s.idle.Reset(idleTime) }
 
 // Attach reports a live connection to the phone until detach is called. A session without any
 // connection ends after a minute.

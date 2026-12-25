@@ -22,7 +22,7 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Lệnh gửi 4 giây chưa có xác nhận thì nối lại | Mạng di động hay chết ngầm | Mạng rất chậm bị nối lại thừa, không mất và không lặp chữ |
 | Hình chụp theo cỡ hiển thị, không theo từng điểm Retina | Ít việc hơn bốn lần cho máy Intel cũ | Phóng to thì chữ kém nét |
 | Hình đứng yên được nén lại thêm 5 lần trong một giây | Chữ nét dần khi mạng yếu | Tốn thêm ít dữ liệu sau mỗi lần đổi hình |
-| Trang không giữ iPhone luôn sáng. iPhone tự khóa màn hình như bình thường | iPhone để quên trên bàn mà vẫn sáng thì ai cầm lên cũng điều khiển được Mac | Chỉ ngồi xem mà không chạm thì iPhone tắt màn hình, quá 60 giây phải quét Face ID lại |
+| Phiên tự hết khi 10 phút không ai chạm iPhone | Safari giữ iPhone sáng mãi khi đang chiếu hình trực tiếp. iPhone để quên trên bàn thì ai cầm lên cũng điều khiển được Mac, còn Mac thì thức cả đêm | Chỉ ngồi xem thì 10 phút phải chạm một lần, không thì quét Face ID lại |
 | Hình hiện ngay khi tới, không để dành | Trễ ít nhất | Mạng chập chờn thì hình kém mượt hơn chút |
 
 ## An toàn
@@ -52,7 +52,7 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Quyết định | Vì sao | Nếu sai thì mất gì |
 | --- | --- | --- |
 | Không dừng lại xin duyệt bản kế hoạch | Chủ dự án đã duyệt cả thiết kế và việc làm bản thử trong một câu | Chủ dự án chỉ thấy kế hoạch khi đọc báo cáo |
-| Trang và 17 tình huống trọn luồng làm cùng lúc, máy Mac ảo chạy sớm hơn kế hoạch | Không có trình duyệt thì không thử được trang, không có Mac thì không biên dịch được phần Mac | Không có |
+| Trang và 18 tình huống trọn luồng làm cùng lúc, máy Mac ảo chạy sớm hơn kế hoạch | Không có trình duyệt thì không thử được trang, không có Mac thì không biên dịch được phần Mac | Không có |
 | Khóa Face ID giả chỉ nằm trong phần bài thử | Không bao giờ lọt vào chương trình thật | Không có |
 | Bài đo bộ nén lấy trung vị của 30 hình | Mac ảo có lần đứng 15 giây ở một hình, chưa rõ vì sao | Nếu Mac thật cũng thỉnh thoảng đứng hình thì chỉ lúc dùng thật mới thấy |
 | Bài thử tự tắt phần mạng để xem ứng dụng có báo mất không | Ứng dụng thật luôn giữ phần mạng tới khi thoát, không nên thêm mã chỉ để thử | Không có |

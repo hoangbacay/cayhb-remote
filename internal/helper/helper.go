@@ -198,7 +198,7 @@ func (h *helper) connect(s *gate.Session, offer string) (string, error) {
 		h.session, h.order = s, &stream.Order{}
 	}
 	var detach func()
-	peer, answer, err := stream.Answer(offer, h.order, sink{h.out, s.Context()}, func(on bool) {
+	peer, answer, err := stream.Answer(offer, h.order, sink{h.out, s}, func(on bool) {
 		if on {
 			detach = s.Attach()
 			h.log.Print("iPhone đã nối")
@@ -240,12 +240,17 @@ func (h *helper) drop() {
 // sink passes on what a phone does, as long as its session lasts.
 type sink struct {
 	out     *outbox
-	session context.Context
+	session *gate.Session
 }
 
-func (s sink) Input(in link.Input) { s.out.put(link.Msg{T: "input", Input: &in}, s.session) }
-func (s sink) KeyFrame()           { s.out.put(link.Msg{T: "keyframe"}, s.session) }
-func (s sink) Bitrate(kbps int)    { s.out.put(link.Msg{T: "bitrate", Kbps: kbps}, s.session) }
+func (s sink) Input(in link.Input) {
+	s.session.Used()
+	s.put(link.Msg{T: "input", Input: &in})
+}
+func (s sink) KeyFrame()        { s.put(link.Msg{T: "keyframe"}) }
+func (s sink) Bitrate(kbps int) { s.put(link.Msg{T: "bitrate", Kbps: kbps}) }
+
+func (s sink) put(m link.Msg) { s.out.put(m, s.session.Context()) }
 
 // The gate calls these with its lock held.
 

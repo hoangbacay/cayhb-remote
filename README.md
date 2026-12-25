@@ -17,6 +17,7 @@ Trong lúc bị điều khiển, Mac hiện dải đỏ có nút **Dừng**. B�
 
 - Mặc định tắt. Thiết bị chưa được duyệt trên Mac thì không thấy hình, không điều khiển được.
 - Thiết bị đã nhớ cần cả khóa Face ID lẫn cookie. Xóa được từng thiết bị trong menu.
+- Phiên tự hết khi 10 phút không ai chạm iPhone, vào lại phải quét Face ID.
 - Hình và chữ được mã hóa từ iPhone tới Mac. Không ghi màn hình, chữ gõ, mã hay khóa vào nhật ký.
 - Phần nói chuyện với mạng bị nhốt riêng: không đọc được tệp khác, không chạy được chương trình khác, không tự chụp được màn hình. Nó chỉ nhận hình khi thiết bị được phép đang điều khiển.
 - Ai được cho điều khiển thì làm được mọi việc như người ngồi trước máy. Chỉ duyệt máy mình đang cầm trên tay.
