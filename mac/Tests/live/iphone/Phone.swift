@@ -37,14 +37,14 @@ final class Phone: XCTestCase {
     }
 
     private func see(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        guard !element.waitForExistence(timeout: 30) else { return }
+        guard !element.waitForExistence(timeout: 60) else { return }
         mac("shot khong-thay")
         mac("say \(safari.debugDescription)")
         XCTFail("not there: \(element)", file: file, line: line)
     }
 
     private func until(_ what: String, _ check: () -> Bool, file: StaticString = #filePath, line: UInt = #line) {
-        let end = Date() + 30
+        let end = Date() + 60
         repeat {
             if check() { return }
             usleep(100_000)

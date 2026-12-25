@@ -282,13 +282,12 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(pictures.value.first?.key, true)
         let count = pictures.value.count
         let moving = Date()
-        while Date() < moving + 2 {
+        while Date() < moving + 10, pictures.value.count < count + 30 {
             pad.shade.toggle()
             pump(0.01)
         }
-        let more = pictures.value.count - count
-        print("\(more) pictures in 2 s, \(pictures.value.map(\.data.count).reduce(0, +) / 1000) KB so far")
-        XCTAssertGreaterThan(more, 10)
+        print("\(pictures.value.count - count) more pictures in \(Int(Date().timeIntervalSince(moving) * 1000)) ms")
+        XCTAssertGreaterThanOrEqual(pictures.value.count, count + 30, "the picture does not follow")
 
         mac.end()
         pump(0.5)

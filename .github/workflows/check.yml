@@ -146,6 +146,8 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: Use the newest Go that is installed here
         run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: Build the Mac app
+        run: mac/build.sh
       - name: Start an iPhone with a Vietnamese keyboard
         run: |
           phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
@@ -153,8 +155,14 @@ jobs:
           time xcrun simctl bootstatus "$phone" -b | tail -3
           xcrun simctl spawn "$phone" defaults write -g AppleKeyboards -array "vi_VN-Telex@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
           xcrun simctl spawn "$phone" defaults write -g AppleKeyboardsExpanded -int 1 # or the list does not count
-      - name: Build the Mac app
-        run: mac/build.sh
+      - name: Wait until the new iPhone is done with itself
+        run: |
+          for _ in $(seq 30); do
+            idle=$(top -l 2 -s 5 -n 0 | awk '/^CPU usage/ { idle = int($7) } END { print idle }')
+            echo "$idle % idle"
+            ps -Ao pcpu,rss,comm -r | sed -n 2,5p && sysctl vm.swapusage # TEMP
+            [ "$idle" -lt 60 ] || break
+          done
       - name: Type Vietnamese on the keyboard of the iPhone
         timeout-minutes: 30
         run: node mac/Tests/live/iphone.mjs
