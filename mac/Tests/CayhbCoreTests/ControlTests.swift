@@ -197,6 +197,23 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(machine.take(), ["'\u{202f}'", "+51", "-51", "+51", "-51", "+51", "-51"])
     }
 
+    /// macOS makes a full stop of two spaces and asks the app whether there is one already. An app
+    /// that has not taken in "Huệ." yet would show it the one before.
+    func testASpaceWaitsUntilTheAppHasTakenInTheWord() {
+        openSession()
+        input(Input(t: "text", s: "Nguyễn "), Input(t: "text", s: "Huệ."))
+        XCTAssertEqual(rested, 0)
+        input(Input(t: "text", s: " "))
+        XCTAssertEqual(rested, 0.27, accuracy: 0.001)
+        XCTAssertEqual(machine.take(), ["'Nguyễn '", "'Huệ.'", "' '"])
+        time += 1
+        input(Input(t: "text", s: " "), Input(t: "text", s: "Anh "))
+        XCTAssertEqual(rested, 0.27, accuracy: 0.001, "the app has caught up")
+        control.stop()
+        input(Input(t: "text", s: " "))
+        XCTAssertEqual(rested, 0.27, accuracy: 0.001, "waits although nothing is typed any more")
+    }
+
     func testShortcutsHoldTheRealModifierKeys() {
         openSession()
         input(Input(t: "key", k: 48, f: 8, down: true), Input(t: "key", k: 48, f: 8))
