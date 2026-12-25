@@ -35,6 +35,9 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Phần mạng không nghe cổng 5353, tức tên máy trong mạng nội bộ | Cổng này nhận gói tin của mọi máy cùng Wi-Fi, mà bản này không cần | Nếu tường lửa của Mac chặn hết gói tin đến thì hai máy khó nối thẳng. Xem lại khi làm Tailscale |
 | Yêu cầu lạ hay đã hủy đều nhận cùng một câu trả lời là bị từ chối | Người lạ không dò được gì | Không có |
 | Ứng dụng Mac ngừng đọc ống dẫn thì phần mạng tự tắt | Thà dừng còn hơn chạy khi không ai canh | Phải bật lại |
+| Chưa giới hạn số kết nối của người lạ | Bản này chỉ mở được ngay trên máy Mac | Bây giờ thì không có. Khi ra Internet phải làm cùng lúc |
+| Không đối chiếu bộ đếm trong chữ ký Face ID | Khóa của Apple luôn báo số 0, và chỉ đồng bộ giữa các máy của cùng một người | Khóa bị sao chép thì không nhận ra được. Vẫn còn cookie giữ cửa |
+| Người đang điều khiển sửa được danh sách thiết bị bằng Terminal | Điều khiển máy nghĩa là làm được mọi việc như chủ máy | Lỡ cho người khác vào một lần thì họ có thể tự giữ quyền vào. Chỉ duyệt máy mình cầm trên tay |
 
 ## Bên trong
 
@@ -43,10 +46,11 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Tự viết phần đo tốc độ mạng thay cho phần có sẵn của thư viện | Phần có sẵn hạ độ nét xuống đáy khi màn hình đứng yên, mất khoảng 36 giây mới nét lại | Khoảng 150 dòng phải tự trông. Quay lại phần có sẵn được |
 | Hạ mức nén thì báo Mac ngay, tăng thì nhiều nhất 2 lần mỗi giây | Hạ chậm là hình trễ | Bộ nén phải chỉnh thêm vài lần |
 | Hình không gửi kịp thì bỏ và xin hình đầy đủ. Mức 0 nghĩa là ngừng nén, cả khi iPhone rớt | Không để hình cũ xếp hàng | Không có |
+| Tin cho trang đợi tới khi trang nghe được, nhiều nhất 16 tin. Mỗi đoạn chữ nhiều nhất 200 ký tự và 1.900 byte | Không mất cỡ màn hình và vị trí con trỏ lúc vừa nối. Đoạn quá dài bị từ chối | Không có |
 | Một bộ đếm lệnh dùng cho cả phiên, kiểm tra và giao lệnh làm một lần. Lệnh rê chuột có số thứ tự | Nối lại mạng không lặp chữ, rê cũ không chen sau cú bấm | Lặp chữ sau khi rớt mạng |
 | Trang chờ nhiều nhất 0,3 giây để biết địa chỉ mạng của nó | Có trình duyệt mất tới 10 giây | Khi thêm máy chủ dò địa chỉ, câu trả lời chậm có thể bị lỡ. Xem lại lúc đó |
 | Tách thêm một phần lõi không gọi hệ thống, tách trang thành chín tệp nhỏ | Thử được trên Linux, mỗi phần một việc | Nhiều tệp hơn |
-| Vài hàm nội bộ đổi tên hoặc cách gọi so với kế hoạch | Khi viết bài thử mới thấy cách cũ có kẽ hở | Không có |
+| Vài hàm nội bộ và bài thử đổi tên, gộp lại hoặc đổi cách gọi so với kế hoạch | Khi viết bài thử mới thấy cách cũ có kẽ hở | Không có |
 
 ## Cách làm và cách thử
 
@@ -58,6 +62,16 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Bài đo bộ nén lấy trung vị của 30 hình | Mac ảo có lần đứng 15 giây ở một hình, chưa rõ vì sao | Nếu Mac thật cũng thỉnh thoảng đứng hình thì chỉ lúc dùng thật mới thấy |
 | Bài thử tự tắt phần mạng để xem ứng dụng có báo mất không | Ứng dụng thật luôn giữ phần mạng tới khi thoát, không nên thêm mã chỉ để thử | Không có |
 | Địa chỉ của trang đổi được lúc dựng phần mạng, không đổi được lúc chạy | Safari chỉ giữ cookie của thiết bị đã nhớ khi trang có mã hóa, nên bài thử iPhone cần địa chỉ khác | Không có |
+| Không thử nhớ thiết bị bằng Safari của Mac ảo | Safari ở đó không trả lời Face ID giả | Việc nhớ thiết bị chỉ thử trên iPhone giả lập và Chromium |
+| Không thử màn hình khóa của macOS | Mac ảo không có màn hình khóa như máy thật | Tới khi chạy trên MacBook thật mới biết có mở khóa từ xa được không |
 | Gõ thử cả vào trang web trong Safari và Chrome, vào TextEdit và ô mật khẩu | Người ta gõ nhiều nhất là ở những chỗ đó. Hai lỗi gõ chữ chỉ lộ ra khi thử ở đó | Mỗi lần đẩy mã thêm vài phút máy của GitHub |
 | Thử bàn phím iPhone bằng bài thử giao diện của Xcode trên iPhone giả lập | Công cụ điều khiển Safari không chạm được vào bàn phím của iOS | Thêm khoảng 15 phút máy của GitHub mỗi lần chạy |
 | iPhone giả lập chỉ chạy khi trang hay bài thử của nó đổi, trên Mac ảo chip Apple. Các bài khác chạy mỗi lần đẩy mã, trên Mac ảo Intel | Trên Mac Intel ảo, iPhone giả lập quá chậm. Mac ảo chip Apple đang khan, có lúc chờ mãi không có máy | Lỗi do phần khác gây ra trên iPhone thì tới lần chạy sau mới thấy |
+
+## Chuyện nhỏ để lại, chưa sửa
+
+- Ứng dụng bị tắt ngang giữa phiên thì Mac còn ở bố cục phím Latinh, chủ máy phải tự đổi lại bộ gõ.
+- iPhone mất khóa Face ID nhưng còn cookie thì trang chỉ mời quét mặt. Phải xóa thiết bị đó trên Mac rồi thêm lại.
+- Không lưu được thiết bị mới, như khi đầy ổ đĩa, thì trang nói là đã hết giờ chờ, không nói đúng lý do.
+- Mạng đứt đúng lúc iPhone vừa gửi mã 10 số thì mã đó coi như đã dùng, phải lấy mã mới.
+- Phiên này nối ngay sau phiên kia thì dải đỏ có thể giữ bề rộng cũ, tên thiết bị dài bị cắt bớt.
