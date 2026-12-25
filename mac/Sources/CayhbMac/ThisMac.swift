@@ -42,6 +42,10 @@ public final class ThisMac: Machine {
 
     public func key(_ code: UInt16, down: Bool, flags: Flags) { keyboard.key(code, down: down, flags: flags) }
     public func type(_ units: [UInt16]) { keyboard.type(units) }
+    public var listIsOpen: Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        return windows.contains { $0[kCGWindowLayer] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)) }
+    }
     public func move(x: Double, y: Double, holding: Button?) { pointer.move(x: x, y: y, holding: holding) }
     public func button(_ button: Button, down: Bool, x: Double, y: Double, clicks: Int, flags: Flags) {
         pointer.button(button, down: down, x: x, y: y, clicks: clicks, flags: flags)

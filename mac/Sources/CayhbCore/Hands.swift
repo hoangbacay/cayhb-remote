@@ -22,6 +22,8 @@ public protocol Machine: AnyObject {
 
     func key(_ code: UInt16, down: Bool, flags: Flags)
     func type(_ units: [UInt16])
+    /// Whether a menu or a list of suggestions is open, in any app.
+    var listIsOpen: Bool { get }
     func move(x: Double, y: Double, holding: Button?)
     func button(_ button: Button, down: Bool, x: Double, y: Double, clicks: Int, flags: Flags)
     func scroll(x: Double, y: Double)
@@ -35,11 +37,13 @@ public protocol Machine: AnyObject {
 /// Asks the lock before every single one.
 final class Hands {
     private static let delete: UInt16 = 51
+    private static let f20: UInt16 = 90 // apps do nothing with it
     private static let arrows: ClosedRange<UInt16> = 123...126
     private static let modifiers: [(flag: Flags, code: UInt16)] = [(.shift, 56), (.control, 59), (.option, 58), (.command, 55)]
     private static let atOnce = 40.0 // keystrokes
     private static let keyTime = 0.01 // for an app to work one off
     private static let catchUp = 0.25 // for a browser to tell macOS what it holds now
+    private static let closing = 0.5 // for a list to go away
     private static let clickTime = 0.5
     private static let clickDistance = 0.005 // of the screen
 
@@ -51,6 +55,7 @@ final class Hands {
     private var keys: [UInt16] = []
     private var flags: Flags = []
     private var busy = -Double.infinity // until then an app has something to do
+    private var listStays = false
     private var button: Button?
     private var x = -1.0, y = -1.0 // unknown
     private var clicks = 0
@@ -83,9 +88,11 @@ final class Hands {
             // Chrome could still answer with what was there before the last word.
             if input.s.hasPrefix(" "), lock.controlling { wait(until: busy + Self.catchUp) }
             for units in keystrokes(input.s) {
+                closeList()
                 guard strike({ machine.type(units) }) else { return }
             }
         case "erase":
+            closeList()
             // An inline suggestion would swallow the first Delete. The empty character makes it go away.
             guard strike({ machine.type([0x202F]) }) else { return }
             for _ in 0...input.n {
@@ -117,6 +124,35 @@ final class Hands {
         busy = max(busy, now()) + Self.keyTime
         wait(until: busy - Self.atOnce * Self.keyTime)
         return lock.act(body)
+    }
+
+    /// Below a password field macOS offers its passwords in a list, and the next text would get lost
+    /// there. Any plain key closes it. Other lists stay open, and the text goes to them.
+    private func closeList() {
+        guard lock.controlling, machine.listIsOpen else {
+            listStays = false
+            return
+        }
+        guard !listStays else { return }
+        // TEMP
+        let temp = ProcessInfo.processInfo.environment["CAYHB_TEMP_KEY"] ?? "90"
+        guard let code = UInt16(temp) else { return }
+        let started = now()
+        guard strike({
+            machine.key(code, down: true, flags: [])
+            machine.key(code, down: false, flags: [])
+        }) else { return }
+        let end = now() + Self.closing
+        while machine.listIsOpen, lock.controlling {
+            guard now() < end else {
+                listStays = true
+                if ProcessInfo.processInfo.environment["CAYHB_LIVE"] != nil { print("TEMP key \(code): the list stays") } // TEMP
+                return
+            }
+            rest(Self.keyTime)
+        }
+        if ProcessInfo.processInfo.environment["CAYHB_LIVE"] != nil { print("TEMP key \(code): closed after \(now() - started)") } // TEMP
+        if let more = ProcessInfo.processInfo.environment["CAYHB_TEMP_SETTLE"].flatMap(Double.init) { rest(more) } // TEMP
     }
 
     private func wait(until time: Double) {

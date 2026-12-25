@@ -7,6 +7,7 @@ private final class FakeMachine: Machine {
     private let lock = NSLock()
     private var notes: [String] = []
     var onType: (() -> Void)?
+    var onLook: (() -> Bool)?
 
     private func note(_ s: String) { lock.lock(); notes.append(s); lock.unlock() }
     /// Everything since the last call.
@@ -15,6 +16,7 @@ private final class FakeMachine: Machine {
     func begin() { note("begin") }
     func end() { note("end") }
     func key(_ code: UInt16, down: Bool, flags: Flags) { note("\(down ? "+" : "-")\(code)\(flags.isEmpty ? "" : "/\(flags.rawValue)")") }
+    var listIsOpen: Bool { onLook?() ?? false }
     func type(_ units: [UInt16]) { note("'\(String(decoding: units, as: UTF16.self))'"); onType?() }
     func move(x: Double, y: Double, holding: Button?) { note("move \(x) \(y)\(holding.map { " \($0)" } ?? "")") }
     func button(_ button: Button, down: Bool, x: Double, y: Double, clicks: Int, flags: Flags) {
@@ -144,6 +146,43 @@ final class ControlTests: XCTestCase {
         control.stop()
         input(forty, forty, Input(t: "erase", n: 39))
         XCTAssertEqual(rested, 1.21, accuracy: 0.001, "waits although nothing is typed any more")
+    }
+
+    /// macOS would lose the text that comes while it offers its passwords.
+    func testClosesAListBeforeItTypes() {
+        openSession()
+        machine.onLook = { [unowned self] in rested < 0.095 }
+        input(Input(t: "text", s: "a"))
+        XCTAssertEqual(machine.take(), ["+90", "-90", "'a'"])
+        XCTAssertEqual(rested, 0.1, accuracy: 0.001)
+        input(Input(t: "text", s: "b"))
+        XCTAssertEqual(machine.take(), ["'b'"])
+        rested = 0
+        input(Input(t: "erase", n: 1))
+        XCTAssertEqual(machine.take(), ["+90", "-90", "'\u{202F}'", "+51", "-51", "+51", "-51"])
+    }
+
+    func testAListThatStaysOpenHoldsUpTheTextOnlyOnce() {
+        openSession()
+        var open = true
+        machine.onLook = { open }
+        input(Input(t: "text", s: "a"), Input(t: "text", s: "b"))
+        XCTAssertEqual(machine.take(), ["+90", "-90", "'a'", "'b'"])
+        XCTAssertEqual(rested, 0.5, accuracy: 0.011)
+        open = false
+        input(Input(t: "text", s: "c"))
+        open = true
+        input(Input(t: "text", s: "d"))
+        XCTAssertEqual(machine.take(), ["'c'", "+90", "-90", "'d'"], "a new list")
+    }
+
+    func testStopWhileAListCloses() {
+        openSession()
+        machine.onLook = { true }
+        onRest = { [unowned self] in control.stop() }
+        input(Input(t: "text", s: "a"))
+        XCTAssertEqual(machine.take(), ["+90", "-90", "end"])
+        XCTAssertLessThan(rested, 0.02)
     }
 
     func testStopWhileAKeystrokeWaits() {
