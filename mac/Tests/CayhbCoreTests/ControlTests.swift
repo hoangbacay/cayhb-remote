@@ -190,6 +190,19 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(machine.take(), ["+90", "-90", "end"])
     }
 
+    func testStopBeforeThePasswordsGoAway() {
+        openSession()
+        input(forty)
+        machine.secret = true
+        input(Input(t: "move", x: 0.5, y: 0.5))
+        _ = machine.take()
+        machine.secret = false
+        machine.listIsOpen = true
+        onRest = { [unowned self] in control.stop() }
+        input(Input(t: "text", s: "a"))
+        XCTAssertEqual(machine.take(), ["end"])
+    }
+
     /// Nothing is suggested in a password field, and macOS could take the character that is for that.
     func testErasesInAPasswordFieldWithRealKeysOnly() {
         openSession()

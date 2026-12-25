@@ -162,6 +162,67 @@ final class LiveTests: XCTestCase {
         XCTAssertTrue(mac.listIsOpen, "no passwords are offered, so this shows nothing")
     }
 
+    // TEMP
+    func testTempLeaving() {
+        let own = CGEventSource(stateID: .privateState)
+        func post(_ code: Int, _ string: String?, flags: CGEventFlags = []) {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: own, virtualKey: CGKeyCode(code), keyDown: down)
+                event?.flags = flags
+                if let string { event?.keyboardSetUnicodeString(stringLength: string.utf16.count, unicodeString: Array(string.utf16)) }
+                event?.post(tap: .cghidEventTap)
+            }
+        }
+        func shown(_ s: String) -> String { s.unicodeScalars.map { $0.value < 0x7F && $0.value > 0x20 ? String($0) : String(format: "<%X>", $0.value) }.joined() }
+        let ways: [(String, () -> Void)] = [
+            ("nothing", {}),
+            ("49 empty", { post(49, "") }),
+            ("90 empty", { post(90, "") }),
+            ("114 empty", { post(114, "") }),
+            ("114 F746", { post(114, "\u{F746}") }),
+            ("105 F710", { post(105, "\u{F710}") }),
+            ("71 F739", { post(71, "\u{F739}") }),
+            ("49 null", { post(49, "\0") }),
+            ("49 command", { post(49, "\u{202F}", flags: .maskCommand) }),
+            ("90 command", { post(90, "x", flags: .maskCommand) }),
+            ("114 real", { post(114, nil) }),
+            ("n delete real", { post(45, nil); post(51, nil) }),
+            ("delete string", { post(49, "\u{202F}"); post(51, nil) }),
+        ]
+        for state in ["left", "plain", "inside"] {
+            for (name, way) in ways {
+                var results: [String] = []
+                for _ in 0..<3 {
+                    Self.window.makeFirstResponder(text)
+                    pump(0.3)
+                    post(49, "f"); pump(0.2); post(49, "f"); pump(0.2)
+                    let field: () -> String = { state == "inside" ? Self.password.stringValue : self.text.string }
+                    if state != "plain" {
+                        Self.password.stringValue = ""
+                        Self.window.makeFirstResponder(Self.password)
+                        for code in [9, 34] { post(code, nil) } // v i
+                        pump(0.2)
+                        if state == "left" { Self.window.makeFirstResponder(text) }
+                    }
+                    text.string = "ab"
+                    text.setSelectedRange(NSRange(location: 1, length: 0))
+                    if state != "plain" { pump(4) { mac.listIsOpen } }
+                    let open = mac.listIsOpen
+                    pump(0.1)
+                    way()
+                    pump(0.1)
+                    let first = field()
+                    post(49, "X")
+                    pump(0.3)
+                    post(49, "Y")
+                    pump(0.3)
+                    results.append("\(open ? "open" : "-") \(shown(first)) \(shown(field()))")
+                }
+                print("TEMP \(state) | \(name) | \(results.joined(separator: " | "))")
+            }
+        }
+    }
+
     /// They may also show up when another field has the keyboard already.
     func testTypesAfterAPasswordField() {
         typesAfterAPasswordField()

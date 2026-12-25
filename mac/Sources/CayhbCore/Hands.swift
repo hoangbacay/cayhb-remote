@@ -142,7 +142,7 @@ final class Hands {
             machine.key(Self.f20, down: false, flags: [])
         }) else { return }
         passwords = false
-        rest(ProcessInfo.processInfo.environment["CAYHB_TEMP_LEAVING"].flatMap(Double.init) ?? Self.leaving) // TEMP
+        rest(Self.leaving)
     }
 
     private func wait(until time: Double) {
