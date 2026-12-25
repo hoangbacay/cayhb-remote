@@ -1,29 +1,33 @@
-# TEMP: the tests about passwords, again and again.
+# TEMP: does it compile with the tools for macOS 13, which are older than those here?
 name: temp
 on: push
 permissions:
   contents: read
 jobs:
-  look:
+  old:
     strategy:
       fail-fast: false
       matrix:
-        what: [testTypesAfterAPasswordField, testTypesAPassword]
-        machine: [macos-15-intel, macos-15]
-    runs-on: ${{ matrix.machine }}
+        version: [5.9.2, 5.10.1]
+    runs-on: macos-15-intel
     timeout-minutes: 15
-    env:
-      CAYHB_LIVE: 1
     steps:
       - run: |
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
-          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       - run: |
-          swift build --package-path mac --build-tests 2>&1 | grep -a "error\|Complete" | tail -15
-      - run: |
-          end=$((SECONDS + 100))
-          while [ $SECONDS -lt $end ]; do
-            swift test --skip-build --package-path mac --filter '${{ matrix.what }}$' 2>&1 | grep -a "error:\|passed\|failed" | grep -v "Suite\|0 tests"
+          version=${{ matrix.version }}
+          curl -sSfo "$RUNNER_TEMP/swift.pkg" "https://download.swift.org/swift-$version-release/xcode/swift-$version-RELEASE/swift-$version-RELEASE-osx.pkg"
+          pkgutil --check-signature "$RUNNER_TEMP/swift.pkg" | head -3
+          pkgutil --expand-full "$RUNNER_TEMP/swift.pkg" "$RUNNER_TEMP/swift"
+          swiftc=$(find "$RUNNER_TEMP/swift" -path "*/usr/bin/swiftc" | head -1)
+          for sdk in /Library/Developer/CommandLineTools/SDKs/MacOSX1[0-9].[0-9]*.sdk; do
+            echo "=== Swift $version with $sdk"
+            out=$(mktemp -d)
+            for module in CayhbCore CayhbMac cayhb-remote; do
+              options=(-sdk "$sdk" -target x86_64-apple-macosx13.0 -swift-version 5 -module-name "${module//-/_}" -I "$out")
+              "$swiftc" -typecheck "${options[@]}" mac/Sources/$module/*.swift && echo "ok: $module" || echo "NOT OK: $module"
+              "$swiftc" -emit-module -o "$out/${module//-/_}.swiftmodule" "${options[@]}" mac/Sources/$module/*.swift 2>/dev/null || true
+            done
           done
