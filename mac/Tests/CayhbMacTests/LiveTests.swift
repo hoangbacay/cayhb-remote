@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices // TEMP
 import Carbon.HIToolbox
 import IOKit.pwr_mgt
 import XCTest
@@ -64,8 +65,7 @@ final class LiveTests: XCTestCase {
 
     /// Word by word as a person types, and in long pieces as the page sends a paste.
     private func types(_ all: String) {
-        let pieces = stride(from: 0, to: all.count, by: 200).map { String(all.dropFirst($0).prefix(200)) }
-        for parts in [words(all), pieces] {
+        for parts in [words(all), pieces(all)] {
             text.string = ""
             let start = Date()
             for part in parts { hands.act(Input(t: "text", s: part)) }
@@ -90,10 +90,16 @@ final class LiveTests: XCTestCase {
         try corrects()
     }
 
-    /// Each word first without its marks and then right, as the keyboard of a phone may do it.
     private func corrects() throws {
         text.string = ""
         let all = try sentences().suffix(10).joined(separator: " ")
+        correct(all)
+        pump(10) { text.string == all }
+        XCTAssertEqual(text.string, all)
+    }
+
+    /// Each word first without its marks and then right, as the keyboard of a phone may do it.
+    private func correct(_ all: String) {
         for word in words(all) {
             let plain = String(word.map { ["đ": "d", "Đ": "D"][$0] ?? Character(String($0).folding(options: .diacriticInsensitive, locale: nil)) })
             hands.act(Input(t: "text", s: plain))
@@ -102,8 +108,6 @@ final class LiveTests: XCTestCase {
             hands.act(Input(t: "erase", n: word.count - same))
             hands.act(Input(t: "text", s: String(word.dropFirst(same))))
         }
-        pump(10) { text.string == all }
-        XCTAssertEqual(text.string, all)
     }
 
     func testCorrectsWhereAFieldSuggests() {
@@ -152,6 +156,102 @@ final class LiveTests: XCTestCase {
         pump(2) { text.string == "một i\n" }
         XCTAssertEqual(text.string, "một i\n")
         XCTAssertEqual(NSEvent.modifierFlags.intersection([.command, .shift, .option, .control]), [], "a key is stuck")
+    }
+
+    // Web pages. Zalo and many other apps take text the way Chrome does.
+
+    func testTypesOnWebPages() throws {
+        try typesOnWebPages()
+    }
+
+    private func typesOnWebPages() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        try typesOnAPage(in: "com.apple.Safari", [])
+        try typesOnAPage(in: "com.google.Chrome", ["--user-data-dir=\(folder)", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain"])
+    }
+
+    /// Three times into each kind of field: word by word, in long pieces, and with words corrected.
+    /// The page says in its title how often the whole text was there.
+    private func typesOnAPage(in browser: String, _ arguments: [String]) throws {
+        let all = try sentences().prefix(10).joined(separator: " ")
+        let name = "Page \(UUID().uuidString.prefix(8))"
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).html")
+        let known = String(decoding: try JSONEncoder().encode([name, all]), as: UTF8.self)
+        try Data("""
+            <!doctype html><html lang="en" translate="no"><meta charset="utf-8">
+            <style>html, body, body * { width: 100%; height: 100%; margin: 0; box-sizing: border-box }</style>
+            <body><script>
+            const [name, all] = \(known)
+            let right = 0
+            let field
+            let last
+            const text = () => (field.value ?? field.innerText).replaceAll('\\u00a0', ' ')
+            function next() {
+              field = document.createElement(['textarea', 'input', 'div', 'p'][Math.floor(right / 3)])
+              if (field.tagName === 'DIV') field.contentEditable = true
+              field.oninput = () => { if (text() === all) { right++; next() } }
+              document.body.replaceChildren(field)
+              field.focus()
+              document.title = `${name}: ${right} right`
+            }
+            setInterval(() => {
+              const now = text()
+              let at = 0
+              while (at < now.length && now[at] === all[at]) at++
+              if (now && now === last) document.title = `${name}: ${right} right, then “${now.slice(Math.max(0, at - 20), at + 20)}” at ${at}`
+              last = now
+            }, 1000)
+            next()
+            </script>
+            """.utf8).write(to: file)
+        try open(file, in: browser, arguments)
+        pump(60) { window(name) != nil }
+        let frame = try XCTUnwrap(window(name)?.frame, "\(browser) shows no page")
+        let screen = CGDisplayBounds(CGMainDisplayID())
+        click(x: frame.midX / screen.width, y: frame.midY / screen.height)
+        for round in 1...9 {
+            switch round % 3 {
+            case 1: for word in words(all) { hands.act(Input(t: "text", s: word)) }
+            case 2: for piece in pieces(all) { hands.act(Input(t: "text", s: piece)) }
+            default: correct(all)
+            }
+            pump(20) { window(name)?.title.contains("\(round) right") == true }
+            print("TEMP", browser, window(name)?.title ?? "no window")
+            guard let title = window(name)?.title, title.contains("\(round) right") else {
+                shot("\(browser)-\(round)")
+                return XCTFail("\(browser), round \(round): \(window(name)?.title ?? "no window")")
+            }
+        }
+    }
+
+    // TEMP: what the Mac makes of text by itself.
+    func testTextEdit() throws {
+        print("TEMP spelling \(NSSpellChecker.isAutomaticSpellingCorrectionEnabled), replacement \(NSSpellChecker.isAutomaticTextReplacementEnabled), quotes \(NSSpellChecker.isAutomaticQuoteSubstitutionEnabled), dashes \(NSSpellChecker.isAutomaticDashSubstitutionEnabled), capitals \(NSSpellChecker.isAutomaticCapitalizationEnabled), periods \(NSSpellChecker.isAutomaticPeriodSubstitutionEnabled), completion \(NSSpellChecker.isAutomaticTextCompletionEnabled)")
+        print("TEMP languages \(NSSpellChecker.shared.userPreferredLanguages) of \(NSSpellChecker.shared.availableLanguages), automatic \(NSSpellChecker.shared.automaticallyIdentifiesLanguages)")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).rtf")
+        try Data("{\\rtf1\\ansi }".utf8).write(to: file)
+        let app = try open(file, in: "com.apple.TextEdit", [])
+        pump(3)
+        shot("textedit")
+        let all = try sentences().joined(separator: " ")
+        let plain = String(all.map { ["đ": "d", "Đ": "D"][$0] ?? Character(String($0).folding(options: .diacriticInsensitive, locale: nil)) })
+        let texts = ["teh quick brwon fox adn teh dog ", "hom nay toi di lam ve muon qua ", "anh oi em ve nha roi nhe ", "xin chao. toi la nam ", "hai  ba ", "\"anh\" -- 'em' ", all, plain]
+        let ways: [(String, (String) -> Void)] = [
+            ("letter by letter", { word in for units in keystrokes(word) { self.mac.type(units); self.pump(0.01) } }),
+            ("whole words", { word in self.mac.type(Array(word.utf16)); self.pump(0.03) }),
+        ]
+        for text in texts {
+            for (name, write) in ways {
+                press(kVK_ANSI_A, [.command])
+                press(kVK_Delete)
+                pump(3) { self.text(in: app)?.isEmpty == true }
+                for word in words(text) { write(word) }
+                pump(5) { self.text(in: app) == text }
+                let got = self.text(in: app) ?? "nothing"
+                print("TEMP TextEdit, \(name): \(got == text ? "right" : "CHANGED") “\(got.prefix(got == text ? 40 : 2000))”")
+            }
+        }
+        shot("textedit-end")
     }
 
     // The Mac's own Vietnamese input method
@@ -211,6 +311,7 @@ final class LiveTests: XCTestCase {
         types(try sentences().joined(separator: " "))
         try corrects()
         correctsSuggestion()
+        try typesOnWebPages()
     }
 
     // Pointer
@@ -315,8 +416,63 @@ final class LiveTests: XCTestCase {
 
     private func click(in view: NSView) {
         let place = point(in: view, 0.5, 0.5)
-        hands.act(Input(t: "down", x: place.x, y: place.y))
-        hands.act(Input(t: "up", x: place.x, y: place.y))
+        click(x: place.x, y: place.y)
+    }
+
+    private func click(x: Double, y: Double) {
+        for t in ["down", "up"] { hands.act(Input(t: t, x: x, y: y)) }
+    }
+
+    /// Opens a file in another app and waits until that is in front. It is closed after the test.
+    @discardableResult
+    private func open(_ file: URL, in id: String, _ arguments: [String]) throws -> NSRunningApplication {
+        let app = try XCTUnwrap(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id), "no \(id) here")
+        let options = NSWorkspace.OpenConfiguration()
+        options.arguments = arguments
+        let opened = Shared<NSRunningApplication?>(nil)
+        NSWorkspace.shared.open([file], withApplicationAt: app, configuration: options) { running, error in
+            if let error { print(error) }
+            opened.change { $0 = running }
+        }
+        pump(60) { opened.value != nil && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == id }
+        let running = try XCTUnwrap(opened.value, "\(id) does not start")
+        addTeardownBlock {
+            running.terminate()
+            self.pump(5) { running.isTerminated }
+            running.forceTerminate()
+        }
+        return running
+    }
+
+    /// The window on the screen with this in its title.
+    private func window(_ name: String) -> (title: String, frame: CGRect)? {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        for window in all {
+            if let title = window[kCGWindowName as String] as? String, title.contains(name),
+               let bounds = window[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) {
+                return (title, frame)
+            }
+        }
+        return nil
+    }
+
+    // TEMP
+    private func text(in app: NSRunningApplication) -> String? {
+        var focused: CFTypeRef?
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedUIElementAttribute as CFString, &focused)
+        guard let focused else { return nil }
+        AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXValueAttribute as CFString, &value)
+        return value as? String
+    }
+
+    // TEMP
+    private func shot(_ name: String) {
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-c", "f=$(mktemp).jpg; screencapture -x -t jpg $f; sips -Z 1100 -s formatOptions 60 $f >/dev/null; echo; echo SHOT \(name) $(base64 -i $f)"]
+        try? shell.run()
+        shell.waitUntilExit()
     }
 
     /// A place in a view as a fraction of the screen, from its top left corner.
@@ -343,6 +499,11 @@ final class LiveTests: XCTestCase {
         let lines = try String(contentsOf: folder.appendingPathComponent("test/sentences.txt"), encoding: .utf8).split(separator: "\n")
         XCTAssertEqual(lines.count, 30)
         return lines.map { $0.precomposedStringWithCanonicalMapping }
+    }
+
+    /// What the page makes of a long text that somebody pastes.
+    private func pieces(_ text: String) -> [String] {
+        stride(from: 0, to: text.count, by: 200).map { String(text.dropFirst($0).prefix(200)) }
     }
 
     /// Cuts after each space, as the page does.

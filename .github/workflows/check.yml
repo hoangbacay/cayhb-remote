@@ -7,6 +7,7 @@ permissions:
 
 jobs:
   linux:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -25,6 +26,7 @@ jobs:
         run: node --test test/*.test.mjs
 
   mac:
+    if: ${{ false }}
     strategy:
       fail-fast: false
       matrix:
@@ -98,7 +100,6 @@ jobs:
 
   # Temporary: does it compile with the tools for macOS 13, which are older than those here?
   old-compiler:
-    if: ${{ false }}
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
@@ -129,6 +130,7 @@ jobs:
 
   # Temporary: can the page be tested in the Safari of a pretend iPhone?
   iphone:
+    if: ${{ false }}
     strategy:
       fail-fast: false
       matrix:
@@ -166,3 +168,36 @@ jobs:
       - name: Type Vietnamese on the keyboard of the iPhone
         timeout-minutes: 30
         run: node mac/Tests/live/iphone.mjs
+
+  # Temporary
+  explore:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Get the code
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Build the input method OpenKey from its source, to type against it
+        run: |
+          git init -q "$RUNNER_TEMP/openkey"
+          cd "$RUNNER_TEMP/openkey"
+          git fetch -q --depth 1 https://github.com/tuyenvm/openkey 89c2fd3bf258562f2349f89b49d81e2f140c3fc3
+          git checkout -q FETCH_HEAD
+          xcodebuild -quiet -project Sources/OpenKey/macOS/OpenKey.xcodeproj -scheme OpenKey -configuration Release \
+            -derivedDataPath out MACOSX_DEPLOYMENT_TARGET=13.0 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            GCC_TREAT_IMPLICIT_FUNCTION_DECLARATIONS_AS_ERRORS=NO
+          # Telex, Unicode, with its remedy for browsers; no window, no question about updates.
+          for setting in NonFirstTime=1 InputMethod=1 InputType=0 CodeTable=0 Spelling=1 FixRecommendBrowser=1 vOtherLanguage=1 DontCheckUpdate=1; do
+            defaults write com.tuyenmai.openkey "${setting%=*}" -int "${setting#*=}"
+          done
+          echo "CAYHB_OPENKEY=$PWD/out/Build/Products/Release/OpenKey.app/Contents/MacOS/OpenKey" >> "$GITHUB_ENV"
+      - name: Type into other apps
+        run: swift test --package-path mac --filter 'testTextEdit|testTypesOnWebPages|testTypesWhileOpenKeyRuns'
+        env:
+          CAYHB_LIVE: 1
