@@ -7,7 +7,8 @@ private final class FakeMachine: Machine {
     private let lock = NSLock()
     private var notes: [String] = []
     var onType: (() -> Void)?
-    var onLook: (() -> Bool)?
+    var secret = false
+    var listIsOpen = false
 
     private func note(_ s: String) { lock.lock(); notes.append(s); lock.unlock() }
     /// Everything since the last call.
@@ -16,7 +17,6 @@ private final class FakeMachine: Machine {
     func begin() { note("begin") }
     func end() { note("end") }
     func key(_ code: UInt16, down: Bool, flags: Flags) { note("\(down ? "+" : "-")\(code)\(flags.isEmpty ? "" : "/\(flags.rawValue)")") }
-    var listIsOpen: Bool { onLook?() ?? false }
     func type(_ units: [UInt16]) { note("'\(String(decoding: units, as: UTF16.self))'"); onType?() }
     func move(x: Double, y: Double, holding: Button?) { note("move \(x) \(y)\(holding.map { " \($0)" } ?? "")") }
     func button(_ button: Button, down: Bool, x: Double, y: Double, clicks: Int, flags: Flags) {
@@ -148,41 +148,54 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(rested, 1.21, accuracy: 0.001, "waits although nothing is typed any more")
     }
 
-    /// macOS would lose the text that comes while it offers its passwords.
-    func testClosesAListBeforeItTypes() {
+    /// macOS may still offer its passwords when the next field has the keyboard, and take the first text.
+    func testAKeyWithoutTextGoesFirstAfterAPasswordField() {
         openSession()
-        machine.onLook = { [unowned self] in rested < 0.095 }
+        machine.secret = true
+        machine.listIsOpen = true
         input(Input(t: "text", s: "a"))
-        XCTAssertEqual(machine.take(), ["+90", "-90", "'a'"])
-        XCTAssertEqual(rested, 0.1, accuracy: 0.001)
-        input(Input(t: "text", s: "b"))
-        XCTAssertEqual(machine.take(), ["'b'"])
-        rested = 0
+        XCTAssertEqual(machine.take(), ["'a'"], "a password field would take that key as text")
+        machine.secret = false
+        input(Input(t: "text", s: "b"), Input(t: "text", s: "c"))
+        XCTAssertEqual(machine.take(), ["+90", "-90", "'b'", "'c'"])
+
+        machine.secret = true
+        input(Input(t: "key", k: 48, down: true), Input(t: "key", k: 48))
+        machine.secret = false
         input(Input(t: "erase", n: 1))
-        XCTAssertEqual(machine.take(), ["+90", "-90", "'\u{202F}'", "+51", "-51", "+51", "-51"])
+        XCTAssertEqual(machine.take(), ["+48", "-48", "+90", "-90", "'\u{202F}'", "+51", "-51", "+51", "-51"])
     }
 
-    func testAListThatStaysOpenHoldsUpTheTextOnlyOnce() {
+    func testOtherListsGetNothingButTheText() {
         openSession()
-        var open = true
-        machine.onLook = { open }
-        input(Input(t: "text", s: "a"), Input(t: "text", s: "b"))
-        XCTAssertEqual(machine.take(), ["+90", "-90", "'a'", "'b'"])
-        XCTAssertEqual(rested, 0.5, accuracy: 0.011)
-        open = false
+        machine.listIsOpen = true
+        input(Input(t: "text", s: "a"))
+        machine.listIsOpen = false
+        machine.secret = true
+        input(Input(t: "text", s: "b"))
+        machine.secret = false
         input(Input(t: "text", s: "c"))
-        open = true
-        input(Input(t: "text", s: "d"))
-        XCTAssertEqual(machine.take(), ["'c'", "+90", "-90", "'d'"], "a new list")
+        XCTAssertEqual(machine.take(), ["'a'", "'b'", "'c'"])
     }
 
-    func testStopWhileAListCloses() {
+    func testStopWhileThePasswordsGoAway() {
         openSession()
-        machine.onLook = { true }
-        onRest = { [unowned self] in control.stop() }
+        machine.secret = true
+        input(Input(t: "down", x: 0.5, y: 0.5), Input(t: "up", x: 0.5, y: 0.5))
+        _ = machine.take()
+        machine.secret = false
+        machine.listIsOpen = true
+        onRest = { [unowned self] in if rested > 0.001 { control.stop() } }
         input(Input(t: "text", s: "a"))
         XCTAssertEqual(machine.take(), ["+90", "-90", "end"])
-        XCTAssertLessThan(rested, 0.02)
+    }
+
+    /// Nothing is suggested in a password field, and macOS could take the character that is for that.
+    func testErasesInAPasswordFieldWithRealKeysOnly() {
+        openSession()
+        machine.secret = true
+        input(Input(t: "erase", n: 2))
+        XCTAssertEqual(machine.take(), ["+51", "-51", "+51", "-51"])
     }
 
     func testStopWhileAKeystrokeWaits() {
