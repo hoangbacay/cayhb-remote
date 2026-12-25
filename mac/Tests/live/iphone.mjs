@@ -70,47 +70,9 @@ for (const signed of [helper, bundle]) await run('codesign', ['--force', '--opti
 await run('go', ['run', join((await run('go', ['env', 'GOROOT'])).trim(), 'src/crypto/tls/generate_cert.go'), '--host', 'localhost', '--ca', '--duration', '24h'], { cwd: temporary })
 await simulator('keychain', iphone, 'add-root-cert', join(temporary, 'cert.pem'))
 const [key, cert] = ['key.pem', 'cert.pem'].map(name => readFileSync(join(temporary, name)))
-// TEMP: what the page on the phone does all the time.
-const spies = {
-  '/control.js': body => body.replace('function layout() {', `function layout() {
-    globalThis.laid = (globalThis.laid ?? 0) + 1
-    globalThis.shape = [visualViewport.width, visualViewport.height, visualViewport.offsetTop, visualViewport.scale, scrollX, scrollY].map(n => Math.round(n * 100) / 100)`),
-  '/app.js': body => `${body}
-    let before = performance.now(), late = 0, beats = 0
-    setInterval(() => { const now = performance.now(); late = Math.max(late, now - before - 100); before = now; beats++ }, 100)
-    setInterval(() => {
-      const video = document.querySelector('video')
-      fetch('/spy', { method: 'POST', body: [document.visibilityState, 'laid', globalThis.laid ?? 0, 'shape', globalThis.shape, 'late', Math.round(late), 'beats', beats, 'frames', video.getVideoPlaybackQuality().totalVideoFrames, video.paused ? 'paused' : '', document.getElementById('state').textContent].join(' ') }).catch(() => {})
-      late = 0
-      beats = 0
-    }, 1000)
-    let notes = []
-    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'gesturestart', 'gesturechange', 'gestureend']) {
-      document.addEventListener(type, e => {
-        const where = t => t.identifier + ' at ' + Math.round(t.clientX) + ',' + Math.round(t.clientY)
-        notes.push(type + ' on ' + (e.target.id || e.target.tagName) + ' [' + Array.from(e.touches ?? [], where) + '] changed [' + Array.from(e.changedTouches ?? [], where) + '] scale ' + e.scale)
-        if (notes.length > 6 && type.endsWith('move')) notes.splice(-2, 1)
-      }, { capture: true, passive: true })
-    }
-    setInterval(() => {
-      if (notes.length) fetch('/spy', { method: 'POST', body: 'touches ' + notes.join('; ') }).catch(() => {})
-      notes = []
-    }, 500)`,
-}
 const front = createSecure({ key, cert }, (from, to) => {
   const { method, url: path, headers } = from
-  if (path === '/spy') { // TEMP
-    from.setEncoding('utf8').on('data', text => console.log(`TEMP page ${new Date().toISOString().slice(11, 19)} ${text}`))
-    return to.end()
-  }
   from.pipe(request({ host: '127.0.0.1', port: 8787, method, path, headers }, reply => {
-    if (path in spies) { // TEMP
-      const parts = []
-      return reply.on('data', part => parts.push(part)).on('end', () => {
-        const body = Buffer.from(spies[path](Buffer.concat(parts).toString()))
-        to.writeHead(reply.statusCode, { ...reply.headers, 'content-length': body.length }).end(body)
-      })
-    }
     to.writeHead(reply.statusCode, reply.headers)
     reply.pipe(to)
   }).on('error', () => to.destroy()))
@@ -125,8 +87,8 @@ async function answer(digits, button) {
   await hand('press', app.pid, button)
 }
 const does = {
-  say: text => console.log('TEMP', text.replaceAll('\\n', '\n')),
   async shot(name) {
+    if (!process.env.SHOTS) return
     const file = join(temporary, `${name}.jpg`)
     await simulator('io', iphone, 'screenshot', '--type=jpeg', file)
     await run('sips', ['-Z', 1100, '-s', 'formatOptions', 60, file])
@@ -166,10 +128,8 @@ const server = createServer(socket => {
   lines.on('error', () => {})
   lines.on('line', async line => {
     const [, what, more] = line.match(/^(\S+) ?(.*)$/s)
-    const since = Date.now()
     try {
       socket.end(String((await does[what](more)) ?? ''))
-      if (Date.now() - since > 1000) console.log(`TEMP ${what} took ${Date.now() - since} ms`)
     } catch (e) {
       console.log(`${what} failed: ${e}`)
       shot(`mac-${what}`)

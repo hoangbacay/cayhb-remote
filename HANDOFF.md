@@ -1,6 +1,6 @@
 # Bàn giao cayhb-remote
 
-**Cập nhật 24/12/2026 · Bản thử · Chưa chạy trên MacBook và iPhone thật, chưa ra Internet**
+**Cập nhật 25/12/2026 · Bản thử · Chưa chạy trên MacBook và iPhone thật, chưa ra Internet**
 
 Mục tiêu: chủ máy dùng Safari trên iPhone để xem và điều khiển MacBook của mình, gõ đúng tiếng Việt, phản hồi nhanh, không ai khác vào được.
 
@@ -35,12 +35,14 @@ Bản nháp cũ dùng Node và JPEG còn ở [wip/browser-host](https://github.c
 ```sh
 go vet ./... && go test -race ./...   # phần mạng
 node --test test/*.test.mjs           # gõ chữ, cử chỉ, phím của trang
-node test/e2e.mjs                     # 18 tình huống trọn luồng, cần Playwright, Chromium và ffmpeg
+node test/e2e.mjs                     # 19 tình huống trọn luồng, cần Playwright, Chromium và ffmpeg
 swift test --package-path mac         # ứng dụng Mac
 mac/build.sh                          # dựng build/cayhb-remote.app cho Intel, macOS 13
 ```
 
-Mỗi lần đẩy mã, [GitHub](.github/workflows/check.yml) chạy lại các bài trên máy của họ, quét lỗ hổng của thư viện, và thử thật với màn hình, phím và chuột của Mac ảo. Phần thử thật chỉ chạy khi có biến `CAYHB_LIVE`. **Đừng đặt biến đó trên máy đang dùng**: bài thử sẽ gõ và bấm lung tung.
+Mỗi lần đẩy mã, [GitHub](.github/workflows/check.yml) chạy lại các bài trên máy của họ và quét lỗ hổng của thư viện. Họ cũng thử thật với màn hình, phím và chuột của Mac ảo, với Safari của Mac (`mac/Tests/live/story.mjs`), và với Safari, bàn phím Telex cùng Face ID của iPhone giả lập (`mac/Tests/live/iphone.mjs`). Phần thử thật chỉ chạy khi có biến `CAYHB_LIVE`. **Đừng đặt biến đó trên máy đang dùng**: bài thử sẽ gõ và bấm lung tung.
+
+Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay khi sửa trang hay phần mạng.
 
 ## Giới hạn đã biết
 

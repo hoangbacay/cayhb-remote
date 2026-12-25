@@ -38,8 +38,7 @@ final class Phone: XCTestCase {
 
     private func see(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         guard !element.waitForExistence(timeout: 60) else { return }
-        mac("shot khong-thay")
-        mac("say \(safari.debugDescription)")
+        mac("shot not-there")
         XCTFail("not there: \(element)", file: file, line: line)
     }
 
@@ -49,9 +48,8 @@ final class Phone: XCTestCase {
             if check() { return }
             usleep(100_000)
         } while Date() < end
-        mac("shot \(what.replacingOccurrences(of: " ", with: "-"))")
-        mac("say never happened: \(what), Mac “\(mac("text"))”, phone “\(field.exists ? field.value ?? "" : "")”")
-        XCTFail("never happened: \(what)", file: file, line: line)
+        mac("shot never-happened")
+        XCTFail("never happened: \(what), Mac “\(mac("text"))”, phone “\(field.exists ? field.value ?? "" : "")”", file: file, line: line)
     }
 
     /// The keys that have a word on them have it in the language of the keyboard.
@@ -141,12 +139,11 @@ final class Phone: XCTestCase {
 
     func test3TwoFingersZoomThePictureAndNotThePage() {
         let (place, before) = (field.frame, patches)
-        mac("say \(page.debugDescription)")
-        page.pinch(withScale: 2, velocity: 2)
+        page.pinch(withScale: 8, velocity: 8) // the two fingers begin only 8 points apart
         mac("shot phong-to")
         until("the picture is larger", { patches[1] > before[1] * 2 })
         XCTAssertEqual(field.frame, place)
-        page.pinch(withScale: 0.3, velocity: -2)
+        page.pinch(withScale: 0.1, velocity: -2)
         until("the picture is as before", { abs(patches[1] - before[1]) < 60 })
         XCTAssertEqual(field.frame, place)
     }
@@ -158,13 +155,11 @@ final class Phone: XCTestCase {
         let introduction = safari.buttons["Continue"]
         if introduction.exists { introduction.tap() }
         mac("shot ban-phim")
-        mac("say \(keyboard.debugDescription)")
         var want = ""
         for number in [0, 14, 29] {
             let sentence = mac("sentence \(number)") + " "
             type(mac("telex \(sentence)"))
             want += sentence
-            mac("say phone “\(field.value ?? "")”, Mac “\(mac("text"))”")
         }
         until("the sentences on the Mac", { mac("text") == want })
         mac("shot tieng-viet")
@@ -178,7 +173,6 @@ final class Phone: XCTestCase {
         type("ddaau <<ddaays ")
         type("hai  ")
         until("the same text on both", { mac("text") == field.value as? String })
-        mac("say \(mac("text"))")
     }
 
     func test6LiesSideways() {
@@ -203,7 +197,7 @@ final class Phone: XCTestCase {
         sleep(4)
         safari.activate()
         seesTheMac()
-        field.tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() // behind the text
         type(" ba ")
         until("the text goes on", { mac("text") == "một hai ba " })
         mac("shot quay-lai")
@@ -215,14 +209,7 @@ final class Phone: XCTestCase {
         let make = page.buttons["Tạo khóa Face ID"]
         see(make)
         make.tap()
-        sleep(3)
-        mac("shot tao-khoa")
-        mac("say \(safari.debugDescription)")
-        mac("say \(XCUIApplication(bundleIdentifier: "com.apple.springboard").debugDescription)")
-        let go = safari.buttons["Continue"]
-        if go.exists { go.tap() }
-        sleep(2)
-        mac("face")
+        showFace()
         see(field)
         mac("shot nho")
 
@@ -231,10 +218,18 @@ final class Phone: XCTestCase {
         let login = page.buttons["Vào bằng Face ID"]
         see(login)
         login.tap()
-        sleep(3)
-        mac("shot quet-mat")
-        mac("face")
+        showFace()
         see(field)
+    }
+
+    /// The system asks first, in a window that belongs to no app.
+    private func showFace() {
+        let go = XCUIApplication(bundleIdentifier: "com.apple.springboard").otherElements["ASAuthorizationControllerContinueButton"]
+        see(go)
+        mac("shot hoi-face-id")
+        go.tap()
+        sleep(2)
+        mac("face")
     }
 
     func test9StopOnTheMac() {
