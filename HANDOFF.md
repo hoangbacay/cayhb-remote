@@ -55,6 +55,7 @@ Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay
 - Mac đang ngủ thì không gọi dậy được. Trong phiên, Mac được giữ thức.
 - Con trỏ trên iPhone luôn là mũi tên. Chữ đang gõ hiện trên iPhone, kể cả mật khẩu.
 - macOS tự sửa chữ gõ từ iPhone giống như khi gõ bằng bàn phím của Mac, tùy ứng dụng: từ không dấu được thêm dấu ("duong" thành "đường"), nháy thẳng thành nháy cong, hai gạch nối thành gạch dài, hai dấu cách thành dấu chấm. Tiếng Việt gõ đủ dấu thì không bị đổi. Muốn tắt thì vào Cài đặt hệ thống, mục Bàn phím, sửa phần nhập văn bản. Nếu macOS vừa đổi độ dài của một từ mà sửa lại từ đó trên iPhone thì có thể xóa lệch một ký tự.
+- Trang web vừa mở trong Chrome mà chưa hiện hình thì chưa nhận phím, kể cả phím của bàn phím Mac. Gõ đúng lúc đó có thể thiếu dấu cách và chữ số. Trang nặng tới mức hiện chữ chậm hơn 1/4 giây thì macOS vẫn có thể tưởng hai dấu cách liền nhau và chèn thừa dấu chấm.
 - iPhone lỡ xóa khóa Face ID trong mục Mật khẩu thì trang vẫn chỉ mời quét mặt. Xóa thiết bị đó trong menu trên Mac rồi thêm lại.
 - Hình chụp theo cỡ hiển thị, không theo từng điểm Retina, để máy Intel cũ chạy nhẹ. Phóng to thì chữ kém nét hơn.
 - Chỉ thấy màn hình chính, không có tiếng, không chép được tệp. Nút Chép và Dán làm việc ngay trên Mac. Chữ chép trên iPhone thì dán vào ô gõ được, chữ chép trên Mac thì chưa sang iPhone được. Phím tắt tính theo bàn phím kiểu Mỹ.
