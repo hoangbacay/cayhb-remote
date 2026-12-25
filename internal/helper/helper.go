@@ -244,7 +244,9 @@ type sink struct {
 }
 
 func (s sink) Input(in link.Input) {
-	s.session.Used()
+	if in.T != "reset" { // which is no touch: the phone is gone
+		s.session.Used()
+	}
 	s.put(link.Msg{T: "input", Input: &in})
 }
 func (s sink) KeyFrame()        { s.put(link.Msg{T: "keyframe"}) }

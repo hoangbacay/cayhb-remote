@@ -53,6 +53,7 @@ func TestOnlyTouchesKeepTheSession(t *testing.T) {
 			time.Sleep(6 * time.Minute)
 			phone.Bitrate(5000)
 			phone.KeyFrame()
+			phone.Input(link.Input{T: "reset"}) // after each lost connection
 		}
 		if _, err := g.Find(token); err == nil {
 			t.Fatal("the connection itself keeps it open")
