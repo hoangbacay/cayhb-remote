@@ -15,16 +15,24 @@ Chủ dự án chốt ngày 24/12/2026. Phần in đậm là yêu cầu của ch
 7. **Nhập chữ phải chuẩn**, nhất là tiếng Việt có dấu.
 8. **Tốc độ tốt** trên Wi-Fi và 4G/5G, chạy nhẹ trên Mac Intel đời cũ.
 
-## Đã kiểm chứng ngày 24/12/2026
+## Đã kiểm chứng ngày 25/12/2026
 
-Mọi kết quả dưới đây chạy trên máy ảo Linux với phần Mac giả lập. Chưa có gì được thử trên Mac hay iPhone thật.
+Bản thử chạy trên máy ảo Linux, trên Mac ảo của GitHub (Intel và chip Apple, macOS 15) và trên iPhone giả lập (iOS 18). **Chưa có gì được thử trên MacBook hay iPhone thật.** Phần lớn bài thử chạy lại trên GitHub mỗi lần đẩy mã. Chỗ ghi "chạy riêng" thì không.
 
-- **An toàn của mã hiện có** (`main` tại `15e74ee`, `wip/browser-host` tại `ce37bdc`): đọc toàn bộ, quét ký tự ẩn và chuỗi mã hóa, không thấy mã độc. Khi chạy chỉ kết nối trong 127.0.0.1. Thư viện ngoài duy nhất là `ws` 8.23.4, không có script cài đặt, `npm audit` báo 0 lỗ hổng.
-- **Đăng nhập:** 15/19 tình huống đạt. Bốn lỗi trong `server.js` của nhánh nháp:
-  - `stop` không hủy lượt đăng nhập đang xử lý, phiên vẫn mở sau khi đã dừng (dòng 43 và 132).
-  - 5 lần đăng nhập rác từ người lạ khóa luôn chủ máy 60 giây (dòng 136).
-  - 6 kết nối treo từ người lạ chặn thiết bị thật tới 15 giây (dòng 35 và 102).
-  - 5 lần nhập sai mã hủy mã, phải ra tận Mac tạo lại (dòng 141).
-- **Gõ chữ:** `Host.swift:82` gửi mọi ký tự bằng mã phím 0, trùng phím A. Thử 30 câu tiếng Việt qua lõi OpenKey: Mac đang bật Telex thì sai cả 30 câu. Gửi khi gõ xong từng từ, bằng mã phím 49 (phím cách), thì đúng cả 30 câu và không cần gửi phím xóa, kể cả trong ô có gợi ý tự điền. Chưa thử EVKey và bộ gõ có sẵn của macOS.
-- **Nhớ thiết bị:** nhánh nháp lưu khóa trong IndexedDB. Safari xóa vùng lưu này sau 7 ngày không mở trang ([WebKit](https://webkit.org/tracking-prevention/)), nên cần cách lưu khác.
-- **Hình ảnh:** cảnh cuộn trang ở cùng chất lượng cần khoảng 25 Mbps với JPEG, 5 Mbps với H.264. Trên mạng giả lập 50 ms và 20 Mbps, JPEG chờ từng khung đạt 9 hình/giây, H.264 đạt 30 hình/giây.
+| Yêu cầu | Đã thử | Kết quả |
+| --- | --- | --- |
+| 1. Không có mã độc | Đọc hết 16 tệp của hai nhánh cũ. Khóa phiên bản và mã băm của mọi thư viện Go. Quét lỗ hổng đã biết | Không thấy mã lạ. Không có lỗ hổng nào đã biết |
+| 2. Không cho phép thì không vào được, bấm Dừng là dừng | Trọn luồng với ứng dụng thật trên Mac ảo. Chạy riêng: 19 tình huống trên Chromium, dữ liệu ngẫu nhiên vào mọi chỗ người lạ chạm tới được, cố ý làm hỏng 70 chỗ trong phần mạng, 28 chỗ trong trang, 86 chỗ trong lõi ứng dụng Mac | Người lạ không vào được. Bài thử bắt được mọi chỗ hỏng. Sau khi bấm Dừng không còn chữ nào chạy thêm |
+| 3. Không lộ dữ liệu | Phần mạng chạy trong hộp cát trên Mac ảo rồi thử đọc tệp khác, chạy chương trình khác, chụp màn hình, gọi ra ngoài. Đọc lại mọi dòng nhật ký | Hệ thống chặn hết. Nhật ký không có màn hình, chữ gõ, mã hay khóa |
+| 4. Dữ liệu máy không lên GitHub | Quét từng lần lưu trước khi đẩy | Các tệp trên nhánh này không có dữ liệu máy |
+| 5. iPhone chỉ cần trình duyệt | Safari trên iPhone giả lập, không cài gì: xin vào, xem màn hình, rê và chạm, chụm để phóng to, xoay ngang, rời trang rồi quay lại | Làm được hết, không phải cài gì |
+| 6. Nhớ thiết bị | Safari trên iPhone giả lập: tạo khóa Face ID, tắt hẳn Safari, mở lại rồi quét mặt. Chromium: thu hồi từng thiết bị, cookie cũ hay khóa sai không vào được | Vào lại chỉ bằng một lần quét mặt. Thiết bị đã thu hồi phải được duyệt lại từ đầu |
+| 7. Nhập chữ chuẩn | Trên Mac ảo: 30 câu, 1.446 ký tự vào ô nhập và TextEdit, 10 câu đầu gõ 9 lượt vào trang web trong Safari và trong Chrome, một mật khẩu vào ô mật khẩu. Có cả lúc OpenKey hay Telex của macOS đang bật, lúc sửa chữ và lúc ô có gợi ý. Trên iPhone giả lập: gõ Telex bằng bàn phím của nó | Chữ có dấu đúng hết. Chữ không dấu có thể bị macOS tự thêm dấu, giống khi gõ bằng bàn phím của Mac |
+| 8. Tốc độ | Safari trên Mac ảo không có card đồ họa | 26 đến 31 hình/giây. Trễ từ màn hình Mac tới Safari khoảng 50 ms trên chip Apple, 115 ms trên máy Intel |
+
+- **Chạy riêng, phần mạng:** 7% một lõi 2,1 GHz khi truyền hình động 8 Mbps, 23 MB bộ nhớ, 0% khi không có ai. Nối lại 16 lần khi đang truyền hình thì bộ nhớ và số cổng không tăng.
+- **Chạy riêng, phiên bỏ quên:** 10 phút thật không ai chạm iPhone thì phiên tự hết sau 600,2 giây.
+- **Chạy riêng, cách truyền hình:** trên mạng giả lập 50 ms và 20 Mbps, cách của bản nháp cũ (JPEG chờ từng khung) đạt 9 hình/giây, H.264 đạt 30 hình/giây.
+- **Dựng cho Mac Intel đời cũ:** ứng dụng là bản Intel, chạy từ macOS 13. Mã cũng dịch được bằng Swift 5.9 và 5.10 với bộ thư viện macOS 14, tức bộ công cụ mà macOS 13 cài được.
+- **Lỗi của bản nháp cũ trên `wip/browser-host`:** bấm Dừng không hủy lượt đăng nhập đang xử lý, người lạ khóa được chủ máy, và gõ sai cả 30 câu khi Mac bật Telex. Bản mới viết lại phần này.
+- **Lỗi chỉ lộ ra trên Mac ảo và iPhone giả lập, đã sửa:** chữ còn chạy thêm 5 giây sau khi bấm Dừng, dải đỏ kéo được ra ngoài màn hình, chữ dài sang Safari bị đảo thứ tự, macOS tự sửa chữ gõ từng ký tự, macOS chèn thừa dấu chấm trong Chrome khi nhiều từ tới cùng lúc, hai ngón chạm cùng lúc bị đếm hai lần, con trỏ nhảy về chỗ cũ sau khi rớt mạng.

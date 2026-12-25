@@ -83,25 +83,3 @@ jobs:
           node --test-reporter=spec mac/Tests/live/story.mjs
         env:
           CAYHB_LIVE: 1
-
-  spaces: # TEMP
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [1, 2, 3]
-    runs-on: macos-15-intel
-    timeout-minutes: 20
-    steps:
-      - name: Get the code
-        run: |
-          git init -q .
-          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
-          git checkout -q FETCH_HEAD
-      - name: Let Chrome start without a question whether it may
-        run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - name: Type into slow pages
-        run: swift test --package-path mac --filter 'testSpaces'
-        env:
-          CAYHB_LIVE: 1
-          CAYHB_SPACES: 1
