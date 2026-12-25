@@ -295,6 +295,29 @@ func TestWholeFlowOverPipes(t *testing.T) {
 	}
 }
 
+func TestPointerStaysWhereThePhoneLeftIt(t *testing.T) {
+	a := start(t)
+	a.say(link.Msg{T: "access", On: true, Round: 1})
+	token := a.add(nil, false)
+	a.say(link.Msg{T: "pointer", X: 0.25, Y: 0.5}) // when the session begins
+	phone := a.connect(token)
+	a.until("the first place", func() bool { return slices.Equal(phone.Told(), []string{`{"t":"pointer","x":0.25,"y":0.5}`}) })
+
+	for i, c := range []struct{ text, want string }{
+		{`{"t":"move","x":0.75,"y":0.125,"q":1}`, `{"t":"pointer","x":0.75,"y":0.125}`},
+		{`{"t":"wheel","x":3,"y":40,"q":2}`, `{"t":"pointer","x":0.75,"y":0.125}`},
+		{`{"t":"down","x":0,"y":1,"q":3}`, `{"t":"pointer","y":1}`},
+		{`{"t":"up","x":0.5,"y":0,"q":4}`, `{"t":"pointer","x":0.5}`},
+		{`{"t":"key","k":53,"q":5}`, `{"t":"pointer","x":0.5}`},
+	} {
+		phone.Keys.SendText(c.text)
+		a.until("acknowledged", func() bool { return slices.Contains(phone.Acks(), uint64(i+1)) })
+		phone.PC.Close() // it was away for a moment
+		phone = a.connect(token)
+		a.until("the place after "+c.text, func() bool { return slices.Equal(phone.Told(), []string{c.want}) })
+	}
+}
+
 func TestStopCutsVideoAndInput(t *testing.T) {
 	a := start(t)
 	a.say(link.Msg{T: "access", On: true, Round: 1})

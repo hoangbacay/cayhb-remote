@@ -396,10 +396,13 @@ story('chuyển sang ứng dụng khác rồi quay lại', async (mac, phone) =>
   await show('hidden')
   await mac.until('the button let go', () => mac.inputs.some(i => i.t === 'up'))
   await phone.touch('touchCancel')
+  const { tip } = await phone.pointer()
   await pause(3500) // the phone sleeps, the Mac pauses
   await show('visible')
   await mac.until('a new connection', () => connects.length === 1)
   await phone.picture()
+  const now = (await phone.pointer()).tip
+  assert.ok(Math.abs(now.x - tip.x) < 1 && Math.abs(now.y - tip.y) < 1, `the pointer has jumped: ${JSON.stringify({ tip, now })}`)
   await phone.field.fill('còn đây ')
   await mac.until('the text', () => mac.text === 'còn đây ')
   assert.equal(mac.has('session', m => !m.on), false)
