@@ -25,8 +25,8 @@ export async function until(what, check, ms = 15_000) {
 
 // The owner's hand, see hand.swift.
 export const temporary = mkdtempSync(join(tmpdir(), 'live-'))
-const tool = join(temporary, 'hand')
-export const hand = (...args) => execFileSync(tool, args.map(String), { encoding: 'utf8', timeout: 20_000 })
+export const tool = join(temporary, 'hand')
+export const hand = (...args) => execFileSync(tool, args.map(String), { encoding: 'utf8', timeout: 90_000 })
 
 export function begin() {
   execFileSync('swiftc', ['-O', join(root, 'mac/Tests/live/hand.swift'), '-o', tool], { stdio: 'inherit' })

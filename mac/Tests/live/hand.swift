@@ -24,9 +24,9 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
-/// Looks again and again for up to five seconds.
+/// Looks again and again for up to twenty seconds, because a busy Mac is slow.
 func look<T>(_ find: () -> T?) -> T? {
-    let end = Date() + 5
+    let end = Date() + 20
     repeat {
         if let found = find() { return found }
         usleep(50_000)
@@ -106,10 +106,10 @@ let arguments = CommandLine.arguments.dropFirst()
 switch (arguments.first, arguments.dropFirst().first, arguments.dropFirst(2).first) {
 case ("menu", let pid?, let title?):
     let app = AXUIElementCreateApplication(Int32(pid)!)
-    AXUIElementSetMessagingTimeout(app, 1)
     let icon = wait(for: "icon in the menu bar") {
         (value(app, "AXExtrasMenuBar") as! AXUIElement?).flatMap { elements($0).first }
     }
+    AXUIElementSetMessagingTimeout(icon, 1) // it answers a press only when its menu closes again
     for _ in 0..<3 { // a menu that did not open gets another click, as from a person
         press(icon)
         if let item = look({ all(icon).first { texts($0).contains(title) } }) {

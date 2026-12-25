@@ -1,18 +1,21 @@
 // A person with an iPhone: its real Safari, its real Vietnamese keyboard and its Face ID on a pretend
 // iPhone, and the real app on this Mac. `iphone/Phone.swift` is the person and asks here for what
 // happens on the Mac, one line for one line. It takes over the Mac, so it runs only on GitHub's.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { cpSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { createServer as createSecure } from 'node:https'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { begin, end, Field, hand, root, sentences, shot, start, temporary, until } from './tools.mjs'
+import { promisify } from 'node:util'
+import { begin, end, Field, root, sentences, shot, start, temporary, tool, until } from './tools.mjs'
 
 const iphone = process.env.CAYHB_IPHONE // the number of a simulator
 const address = 'https://localhost:8443'
-const run = (program, args, more) => execFileSync(program, args, { cwd: root, encoding: 'utf8', ...more })
+// The phone reaches the Mac through this process, so nothing here may hold it up.
+const run = async (program, args, more) => (await promisify(execFile)(program, args.map(String), { cwd: root, ...more })).stdout
+const hand = (...args) => run(tool, args, { timeout: 90_000 })
 const inside = (...args) => run('xcrun', ['simctl', 'spawn', iphone, ...args])
 
 // Counts the pixels of a picture that have the colours of the patches in the window on the Mac.
@@ -61,10 +64,10 @@ begin()
 const bundle = join(temporary, 'cayhb-remote.app')
 cpSync(join(root, 'build/cayhb-remote.app'), bundle, { recursive: true })
 const helper = join(bundle, 'Contents/MacOS/cayhb-helper')
-run('go', ['build', '-ldflags', `-X main.origin=${address}`, '-o', helper, './cmd/cayhb-helper'], { env: { ...process.env, GOARCH: 'amd64', CGO_ENABLED: '0' } })
-for (const signed of [helper, bundle]) run('codesign', ['--force', '--options', 'runtime', '--sign', '-', signed])
-run('go', ['run', join(run('go', ['env', 'GOROOT']).trim(), 'src/crypto/tls/generate_cert.go'), '--host', 'localhost', '--ca', '--duration', '24h'], { cwd: temporary })
-run('xcrun', ['simctl', 'keychain', iphone, 'add-root-cert', join(temporary, 'cert.pem')])
+await run('go', ['build', '-ldflags', `-X main.origin=${address}`, '-o', helper, './cmd/cayhb-helper'], { env: { ...process.env, GOARCH: 'amd64', CGO_ENABLED: '0' } })
+for (const signed of [helper, bundle]) await run('codesign', ['--force', '--options', 'runtime', '--sign', '-', signed])
+await run('go', ['run', join((await run('go', ['env', 'GOROOT'])).trim(), 'src/crypto/tls/generate_cert.go'), '--host', 'localhost', '--ca', '--duration', '24h'], { cwd: temporary })
+await run('xcrun', ['simctl', 'keychain', iphone, 'add-root-cert', join(temporary, 'cert.pem')])
 const [key, cert] = ['key.pem', 'cert.pem'].map(name => readFileSync(join(temporary, name)))
 // TEMP: what the page on the phone does all the time.
 const spies = {
@@ -104,29 +107,29 @@ const app = await start(bundle)
 const field = new Field()
 
 async function answer(digits, button) {
-  await until('the question', () => hand('texts', app.pid).includes('muốn điều khiển máy này'))
-  hand('type', digits.replace(' ', ''))
-  hand('press', app.pid, button)
+  await until('the question', async () => (await hand('texts', app.pid)).includes('muốn điều khiển máy này'))
+  await hand('type', digits.replace(' ', ''))
+  await hand('press', app.pid, button)
 }
 const does = {
   say: text => console.log('TEMP', text.replaceAll('\\n', '\n')),
-  shot(name) {
+  async shot(name) {
     const file = join(temporary, `${name}.jpg`)
-    run('xcrun', ['simctl', 'io', iphone, 'screenshot', '--type=jpeg', file], { stdio: 'ignore' })
-    run('sips', ['-Z', '1100', '-s', 'formatOptions', '60', file], { stdio: 'ignore' })
+    await run('xcrun', ['simctl', 'io', iphone, 'screenshot', '--type=jpeg', file])
+    await run('sips', ['-Z', 1100, '-s', 'formatOptions', 60, file])
     console.log(`SHOT ${name} ${readFileSync(file).toString('base64')}`)
   },
-  picture() {
+  async picture() {
     const file = join(temporary, 'phone')
-    run('xcrun', ['simctl', 'io', iphone, 'screenshot', `${file}.png`], { stdio: 'ignore' })
-    run('sips', ['-Z', '844', '-s', 'format', 'bmp', `${file}.png`, '--out', `${file}.bmp`], { stdio: 'ignore' })
+    await run('xcrun', ['simctl', 'io', iphone, 'screenshot', `${file}.png`])
+    await run('sips', ['-Z', 844, '-s', 'format', 'bmp', `${file}.png`, '--out', `${file}.bmp`])
     return patches(readFileSync(`${file}.bmp`)).join(' ')
   },
   menu: title => hand('menu', app.pid, title),
   press: title => hand('press', app.pid, title),
   async code() {
-    hand('menu', app.pid, 'Thêm thiết bị…')
-    return (await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])).replaceAll(' ', '')
+    await hand('menu', app.pid, 'Thêm thiết bị…')
+    return (await until('the code', async () => (await hand('texts', app.pid)).match(/^\d{3} \d{3} \d{4}$/m)?.[0])).replaceAll(' ', '')
   },
   once: digits => answer(digits, 'Chỉ lần này'),
   keep: digits => answer(digits, 'Nhớ thiết bị này'),
@@ -138,7 +141,7 @@ const does = {
   // How far the pointer has to go to the text field, in parts of the Mac's screen.
   async way() {
     const { field: [x, y], screen: [w, h] } = await field.ask('where')
-    const [nowX, nowY] = hand('pointer').split(' ').map(Number)
+    const [nowX, nowY] = (await hand('pointer')).split(' ').map(Number)
     return `${(x - nowX) / w} ${(y - nowY) / h}`
   },
   finder: () => run('open', ['-a', 'Finder']),
@@ -148,8 +151,10 @@ const server = createServer(socket => {
   socket.on('error', () => {})
   createInterface({ input: socket }).on('line', async line => {
     const [, what, more] = line.match(/^(\S+) ?(.*)$/s)
+    const since = Date.now()
     try {
       socket.end(String((await does[what](more)) ?? ''))
+      if (Date.now() - since > 1000) console.log(`TEMP ${what} took ${Date.now() - since} ms`)
     } catch (e) {
       console.log(`${what} failed: ${e}`)
       shot(`mac-${what}`)
@@ -159,8 +164,8 @@ const server = createServer(socket => {
 }).listen(8788, '127.0.0.1')
 
 // It has a face that Face ID knows.
-inside('notifyutil', '-s', 'com.apple.BiometricKit.enrollmentChanged', '1')
-inside('notifyutil', '-p', 'com.apple.BiometricKit.enrollmentChanged')
+await inside('notifyutil', '-s', 'com.apple.BiometricKit.enrollmentChanged', '1')
+await inside('notifyutil', '-p', 'com.apple.BiometricKit.enrollmentChanged')
 
 const person = spawn('xcodebuild', [
   'test', '-project', 'mac/Tests/live/iphone/phone.xcodeproj', '-scheme', 'Phone', '-destination', `id=${iphone}`,
