@@ -137,6 +137,70 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(Self.password.stringValue, "Mat-khau 2027!")
     }
 
+    /// macOS offers its passwords below the field after a moment, and must not take the next keystroke for that.
+    func testTypesAPasswordAfterARest() {
+        let password = Self.password
+        password.stringValue = ""
+        Self.window.makeFirstResponder(password)
+        hands.act(Input(t: "text", s: "Mat-"))
+        pump(5) { Keyboard.listIsOpen }
+        print("passwords are offered: \(Keyboard.listIsOpen)")
+        for word in words("khau 2027!") { hands.act(Input(t: "text", s: word)) }
+        pump(2) { password.stringValue == "Mat-khau 2027!" }
+        XCTAssertEqual(password.stringValue, "Mat-khau 2027!")
+    }
+
+    // TEMP
+    func testTempCost() {
+        var times: [Double] = []
+        for _ in 0..<200 {
+            let start = ProcessInfo.processInfo.systemUptime
+            _ = Keyboard.listIsOpen
+            times.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
+        }
+        times.sort()
+        print("TEMP cost of looking: median \(times[100]) ms, slowest \(times[199]) ms")
+    }
+
+    func testTempLogin() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = "Login \(UUID().uuidString.prefix(6))"
+        try Data("""
+            <!doctype html><meta charset="utf-8"><title>\(name)</title>
+            <style>html, body, form { width: 100%; height: 100%; margin: 0 } input { display: block; width: 100%; height: 40%; box-sizing: border-box }</style>
+            <form><input name="username" autocomplete="username"><input type="password" name="password" autocomplete="current-password"></form>
+            <script>oninput = () => { document.title = `\(name): ${[...document.querySelectorAll('input')].map(e => e.value).join('|')}` }</script>
+            """.utf8).write(to: folder.appendingPathComponent("index.html"))
+        let server = Process()
+        server.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        server.arguments = ["-m", "http.server", "8799", "--bind", "127.0.0.1", "-d", folder.path]
+        try server.run()
+        defer { server.terminate() }
+        pump(3)
+        for (browser, arguments) in [("com.apple.Safari", []), ("com.google.Chrome", chrome())] {
+            try open(URL(string: "http://localhost:8799/")!, in: browser, arguments)
+            pump(60) { window(name) != nil }
+            pump(3)
+            let frame = try XCTUnwrap(window(name)?.frame)
+            let screen = CGDisplayBounds(CGMainDisplayID())
+            for (part, texts) in [(0.35, ["anh", "Vidu "]), (0.75, ["Mat", "khau "])] {
+                click(x: frame.midX / screen.width, y: (frame.minY + frame.height * part) / screen.height)
+                pump(2)
+                print("TEMP \(browser) list before the first word: \(Keyboard.listIsOpen)")
+                hands.act(Input(t: "text", s: texts[0]))
+                pump(2)
+                print("TEMP \(browser) list after a rest: \(Keyboard.listIsOpen), \(window(name)?.title ?? "")")
+                hands.act(Input(t: "text", s: texts[1]))
+                pump(1)
+                print("TEMP \(browser) then: \(window(name)?.title ?? "")")
+            }
+            hands.act(Input(t: "text", s: "2027!"))
+            pump(1)
+            print("TEMP \(browser) END: \(window(name)?.title ?? "")")
+        }
+    }
+
     /// macOS corrects some words without accents and changes -- and " there, as its own settings say.
     func testTypesInTextEdit() throws {
         let note = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).rtf")
@@ -204,80 +268,6 @@ final class LiveTests: XCTestCase {
         pump(5) { text.string == all }
         XCTAssertEqual(text.string, all)
         try onWebPages(all, times: 1) { _ in halt(all) }
-    }
-
-    // TEMP
-    func testTempSwallow() throws {
-        let way = ProcessInfo.processInfo.environment["CAYHB_TEMP_WAY"] ?? ""
-        let password = Self.password
-        var log: [String] = []
-        func clock() -> Int { Int(ProcessInfo.processInfo.systemUptime * 1000) % 100000 }
-        func state() -> String { "“\(text.string)” “\(password.stringValue)” first \(type(of: Self.window.firstResponder)) key \(NSApp.keyWindow === Self.window)" }
-        func windows() -> String {
-            let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-            return all.map { "\($0[kCGWindowOwnerName as String] ?? "")/\($0[kCGWindowLayer as String] ?? "")/\(($0[kCGWindowBounds as String] as? NSDictionary)?["Width"] ?? "")x\(($0[kCGWindowBounds as String] as? NSDictionary)?["Height"] ?? "")" }.joined(separator: " ")
-                + " | mine: " + NSApp.windows.map { "\(type(of: $0)) \($0.isVisible) \($0.frame)" }.joined(separator: ", ")
-        }
-        func watch(_ seconds: Double) {
-            let end = Date() + seconds
-            while Date() < end {
-                let asked = clock()
-                if let event = NSApp.nextEvent(matching: .any, until: Date() + 0.01, inMode: .default, dequeue: true) {
-                    let got = clock()
-                    NSApp.sendEvent(event)
-                    let isKey = event.type == .keyDown || event.type == .keyUp
-                    log.append("\(clock()): type \(event.type.rawValue) \(isKey ? "“\(event.characters ?? "nil")” code \(event.keyCode)" : "sub \(event.type == .appKitDefined || event.type == .systemDefined || event.type == .applicationDefined ? Int(event.subtype.rawValue) : -1)") window \(event.windowNumber) waited \(got - asked) handled \(clock() - got) \(isKey ? state() : "")")
-                } else if clock() - asked > 40 { log.append("\(clock()): nothing, but it took \(clock() - asked)") }
-            }
-        }
-        func send(_ part: String) { log.append("\(clock()): send “\(part)”"); hands.act(Input(t: "text", s: part)) }
-        func note(_ what: String) { log.append("\(clock()): \(what) \(state())") }
-        password.stringValue = ""
-        if way != "never" {
-            Self.window.makeFirstResponder(password)
-            for part in ["Mat", "khau"] { send(part) }
-            watch(0.3)
-        }
-        note("typed")
-        log.append(windows())
-        if way != "stay" && way != "stay, key" { Self.window.makeFirstResponder(text) }
-        switch way {
-        case "text", "never": send("a"); watch(1)
-        case "text 3 s": send("a"); watch(3)
-        case "text, short": send("a"); watch(0.5)
-        case "stay", "stay, key": watch(1)
-        default: watch(1)
-        }
-        note("rested")
-        log.append(windows())
-        if way == "stay" { Self.shoot() }
-        switch way {
-        case "key", "stay, key": press(kVK_ANSI_N)
-        case "erase": send("b"); watch(0.1); hands.act(Input(t: "erase", n: 1))
-        case "arrow": press(kVK_LeftArrow)
-        case "owner": // as a keyboard would: nobody's mark, a real code, no text of its own
-            for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_N), keyDown: down)?.post(tap: .cghidEventTap) }
-        case "owner space":
-            for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Space), keyDown: down)?.post(tap: .cghidEventTap) }
-        default: send("X")
-        }
-        watch(0.5)
-        send("Y")
-        watch(0.5)
-        send("Z")
-        watch(1)
-        note("END \(way):")
-        print(log.map { "TEMP " + $0 }.joined(separator: "\n"))
-    }
-
-    private static func shoot() {
-        let file = NSTemporaryDirectory() + "temp.jpg"
-        let shot = Process()
-        shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        shot.arguments = ["-x", "-t", "jpg", file]
-        try? shot.run()
-        shot.waitUntilExit()
-        if let data = FileManager.default.contents(atPath: file) { print("SHOT stay \(data.base64EncodedString())") }
     }
 
     /// Rests now in the middle of a word, now before the space after it.
