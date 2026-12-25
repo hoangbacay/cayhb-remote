@@ -17,6 +17,7 @@ private final class FakeMachine: Machine {
     func begin() { note("begin") }
     func end() { note("end") }
     func key(_ code: UInt16, down: Bool, flags: Flags) { note("\(down ? "+" : "-")\(code)\(flags.isEmpty ? "" : "/\(flags.rawValue)")") }
+    func decoy() { note("decoy") }
     func type(_ units: [UInt16]) { note("'\(String(decoding: units, as: UTF16.self))'"); onType?() }
     func move(x: Double, y: Double, holding: Button?) { note("move \(x) \(y)\(holding.map { " \($0)" } ?? "")") }
     func button(_ button: Button, down: Bool, x: Double, y: Double, clicks: Int, flags: Flags) {
@@ -149,21 +150,21 @@ final class ControlTests: XCTestCase {
     }
 
     /// macOS may still offer its passwords when the next field has the keyboard, and take the first text.
-    func testAKeyWithoutTextGoesFirstAfterAPasswordField() {
+    func testADecoyGoesFirstAfterAPasswordField() {
         openSession()
         machine.secret = true
         machine.listIsOpen = true
         input(Input(t: "text", s: "a"))
-        XCTAssertEqual(machine.take(), ["'a'"], "a password field would take that key as text")
+        XCTAssertEqual(machine.take(), ["'a'"], "passwords come with real keys")
         machine.secret = false
         input(Input(t: "text", s: "b"), Input(t: "text", s: "c"))
-        XCTAssertEqual(machine.take(), ["+90", "-90", "'b'", "'c'"])
+        XCTAssertEqual(machine.take(), ["decoy", "'b'", "'c'"])
 
         machine.secret = true
         input(Input(t: "key", k: 48, down: true), Input(t: "key", k: 48))
         machine.secret = false
         input(Input(t: "erase", n: 1))
-        XCTAssertEqual(machine.take(), ["+48", "-48", "+90", "-90", "'\u{202F}'", "+51", "-51", "+51", "-51"])
+        XCTAssertEqual(machine.take(), ["+48", "-48", "decoy", "'\u{202F}'", "+51", "-51", "+51", "-51"])
     }
 
     func testOtherListsGetNothingButTheText() {
@@ -187,7 +188,7 @@ final class ControlTests: XCTestCase {
         machine.listIsOpen = true
         onRest = { [unowned self] in if rested > 0.001 { control.stop() } }
         input(Input(t: "text", s: "a"))
-        XCTAssertEqual(machine.take(), ["+90", "-90", "end"])
+        XCTAssertEqual(machine.take(), ["decoy", "end"])
     }
 
     func testStopBeforeThePasswordsGoAway() {

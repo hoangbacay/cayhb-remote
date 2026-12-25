@@ -45,6 +45,7 @@ public final class ThisMac: Machine {
 
     public func key(_ code: UInt16, down: Bool, flags: Flags) { keyboard.key(code, down: down, flags: flags) }
     public func type(_ units: [UInt16]) { keyboard.type(units) }
+    public func decoy() { keyboard.decoy() }
     public var secret: Bool { IsSecureEventInputEnabled() }
     public var listIsOpen: Bool {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
