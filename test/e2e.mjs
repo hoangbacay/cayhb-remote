@@ -330,7 +330,8 @@ story('phiên hết trên Mac thì trang nói rõ và phải quét lại Face ID
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
   }), token)
   await phone.sees('Thiết bị đã được nhớ')
-  await phone.page.getByText('Phiên trước đã hết').waitFor()
+  // The page cannot know which of the two it was.
+  await phone.page.getByText('Phiên trước đã hết. MacBook tự ngắt khi rời trang này quá 1 phút, hoặc 10 phút không ai chạm iPhone.').waitFor()
   await phone.shot('18-phien-da-het')
   assert.equal(mac.session, false)
   await phone.button('Vào bằng Face ID').click()
