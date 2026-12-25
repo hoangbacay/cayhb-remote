@@ -55,6 +55,7 @@ public final class Control {
     public func turnOn() {
         guard state == .off else { return }
         send(Message("access", on: true, round: lock.turnOn()))
+        desk.async { self.stay() }
         changed()
     }
 
@@ -121,9 +122,13 @@ public final class Control {
         set { question = .none }
         desk.async {
             self.finish()
+            self.stay()
             done()
         }
     }
+
+    /// Asks for the state only now: Stop may have come right after turning on.
+    private func stay() { machine.stayReachable(state != .off) }
 
     private func handle(_ m: Message) {
         switch m.t {

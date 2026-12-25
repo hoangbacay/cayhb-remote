@@ -15,6 +15,8 @@ public enum Button { case left, right }
 
 /// The parts that touch the real Mac.
 public protocol Machine: AnyObject {
+    /// Do not go to sleep, so that a phone can take control. The display may.
+    func stayReachable(_ on: Bool)
     /// A phone takes control: capture the screen, stay awake, use a plain keyboard layout.
     func begin()
     /// The phone is gone: undo all of that.

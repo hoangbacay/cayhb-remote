@@ -472,7 +472,7 @@ final class LiveTests: XCTestCase {
 
         mac.begin()
         mac.encode(kbps: 4000)
-        XCTAssertTrue(keepsAwake())
+        XCTAssertTrue(keeps(kIOPMAssertionTypePreventUserIdleDisplaySleep))
         let start = Date()
         pump(30) { !pictures.value.isEmpty }
         print("first picture after \(Int(Date().timeIntervalSince(start) * 1000)) ms")
@@ -494,13 +494,27 @@ final class LiveTests: XCTestCase {
             pump(0.02)
         }
         XCTAssertEqual(pictures.value.count, last, "still captures after the end")
-        XCTAssertFalse(keepsAwake())
+        XCTAssertFalse(keeps(kIOPMAssertionTypePreventUserIdleDisplaySleep))
 
         mac.begin()
         mac.end() // before the capture has started
         mac.encode(kbps: 4000)
         pump(2)
         XCTAssertEqual(pictures.value.count, last, "a capture that nobody wants")
+    }
+
+    /// The kind that the system ignores on battery.
+    func testStaysReachableOnlyWhenToldTo() {
+        XCTAssertFalse(keeps(kIOPMAssertionTypePreventSystemSleep))
+        mac.stayReachable(true)
+        mac.stayReachable(true)
+        XCTAssertTrue(keeps(kIOPMAssertionTypePreventSystemSleep))
+        XCTAssertFalse(keeps(kIOPMAssertionTypePreventUserIdleDisplaySleep), "the display may turn off")
+        mac.begin()
+        mac.end()
+        XCTAssertTrue(keeps(kIOPMAssertionTypePreventSystemSleep), "the phone may come back")
+        mac.stayReachable(false)
+        XCTAssertFalse(keeps(kIOPMAssertionTypePreventSystemSleep))
     }
 
     // Helpers
@@ -615,11 +629,11 @@ final class LiveTests: XCTestCase {
         return Unmanaged<CFString>.fromOpaque(id).takeUnretainedValue() as String
     }
 
-    private func keepsAwake() -> Bool {
+    private func keeps(_ kind: String) -> Bool {
         var all: Unmanaged<CFDictionary>?
         IOPMCopyAssertionsByProcess(&all)
         let mine = (all?.takeRetainedValue() as? [NSNumber: [[String: Any]]])?[NSNumber(value: getpid())] ?? []
-        return mine.contains { $0[kIOPMAssertionTypeKey] as? String == kIOPMAssertionTypePreventUserIdleDisplaySleep }
+        return mine.contains { $0[kIOPMAssertionTypeKey] as? String == kind }
     }
 
     private static func editMenu() -> NSMenu {

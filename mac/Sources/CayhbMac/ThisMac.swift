@@ -28,6 +28,8 @@ public final class ThisMac: Machine {
         screen.connect(show: show, stopped: stopped)
     }
 
+    public func stayReachable(_ on: Bool) { awake.stayReachable(on) }
+
     public func begin() {
         awake.begin()
         DispatchQueue.main.async { self.inputSource.usePlain() }

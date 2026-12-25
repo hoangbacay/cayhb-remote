@@ -56,6 +56,7 @@ final class Menu: NSObject, NSMenuDelegate {
             menu.addItem(choice("Bật điều khiển từ xa", #selector(turnOn)))
         case .waiting:
             menu.addItem(line("Đang bật tại \(address)"))
+            menu.addItem(line("Cắm sạc và để mở nắp. Máy ngủ thì không vào được"))
             menu.addItem(choice("Thêm thiết bị…", #selector(addDevice)))
             menu.addItem(choice("Tắt điều khiển từ xa", #selector(stop)))
         case .controlled(let name):
