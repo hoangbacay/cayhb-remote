@@ -530,6 +530,43 @@ story('cử chỉ trên hình', async (mac, phone) => {
   assert.ok(tip.x < glass.x + glass.w && tip.y < glass.y + glass.h, 'the pointer stays in view')
 })
 
+story('hai ngón chạm cùng lúc vào hai chỗ khác nhau trên hình', async (mac, phone) => {
+  await remember(mac, phone)
+  mac.kinds()
+  const before = await phone.pointer()
+  // Chromium reports one finger after the other. Safari may report both at once, to each of the
+  // elements that they are on, and names all fingers each time.
+  const both = (type, ...points) => phone.page.evaluate(({ type, points }) => {
+    globalThis.under ??= points.map(([x, y]) => document.elementFromPoint(x, y))
+    const all = points.map(([clientX, clientY], identifier) => new Touch({ identifier, target: under[identifier], clientX, clientY }))
+    const touches = type === 'touchend' ? [] : all
+    for (const target of new Set(under)) {
+      target.dispatchEvent(new TouchEvent(type, {
+        bubbles: true, cancelable: true, changedTouches: all, touches, targetTouches: touches.filter(t => t.target === target),
+      }))
+    }
+    if (type === 'touchend') delete globalThis.under
+  }, { type, points })
+  const onPicture = [180, before.picture.y + before.picture.h - 20]
+  const below = [180, before.picture.y + before.picture.h + 20]
+  const places = await phone.page.evaluate(points => points.map(([x, y]) => document.elementFromPoint(x, y).id), [onPicture, below])
+  assert.notEqual(places[0], places[1], 'the fingers are on different elements')
+
+  await both('touchstart', onPicture, below)
+  for (let i = 1; i <= 10; i++) await both('touchmove', [180, onPicture[1] - 8 * i], [180, below[1] + 8 * i])
+  await both('touchend', [180, onPicture[1] - 80], [180, below[1] + 80])
+  const zoomed = await phone.pointer()
+  assert.ok(zoomed.picture.w > 2 * before.picture.w, `zoomed in, ${JSON.stringify({ before, zoomed })}`)
+  assert.equal(mac.kinds(), '')
+
+  await both('touchstart', onPicture, below)
+  await both('touchend', onPicture, below)
+  await mac.until('a right click', () => mac.inputs.length >= 2)
+  await pause(100)
+  assert.ok(mac.inputs.every(i => i.b === 1))
+  assert.equal(mac.kinds(), 'down up')
+})
+
 story('thanh phím và phím tắt', async (mac, phone) => {
   await remember(mac, phone)
   const keys = () => mac.inputs.splice(0).filter(i => i.t === 'key').map(i => `${i.down ? '+' : '-'}${i.k}${i.f ? `/${i.f}` : ''}`).join(' ')

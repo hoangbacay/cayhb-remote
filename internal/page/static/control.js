@@ -184,7 +184,9 @@ export function control(token, over) {
 
   const touch = (type, fn) => on(glass, type, e => {
     if (e.cancelable) e.preventDefault()
-    if (works) fn(Array.from(e.changedTouches, t => ({ id: t.identifier, x: t.clientX, y: t.clientY })), e.timeStamp)
+    // Fingers on different elements get an event each, and every one of them names all fingers.
+    const own = Array.from(e.changedTouches).filter(t => t.target === e.target)
+    if (works) fn(own.map(t => ({ id: t.identifier, x: t.clientX, y: t.clientY })), e.timeStamp)
     draw()
   })
   touch('touchstart', (points, t) => pad.start(points, t))
