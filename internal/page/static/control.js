@@ -18,6 +18,7 @@ export function control(token, over) {
   const glass = $('glass')
   const video = $('screen')
   const pointer = $('pointer')
+  const hint = $('hint')
   const field = $('text')
   const flagKeys = view.querySelectorAll('[data-flag]')
 
@@ -179,6 +180,8 @@ export function control(token, over) {
     view.style.transform = `translateY(${offsetTop}px)`
     view.classList.toggle('low', height < LOW)
     pad.layout({ view: { w: glass.clientWidth, h: glass.clientHeight }, screen })
+    // Below the picture or not at all, or a strip of it would show there.
+    hint.style.visibility = pad.state.height + hint.offsetHeight > glass.clientHeight ? 'hidden' : ''
     draw()
   }
 

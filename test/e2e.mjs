@@ -644,6 +644,8 @@ story('bố cục khi mở bàn phím và khi xoay ngang', async (mac, phone, an
     assert.ok(glass.h > 60 && glass.y >= 0, `${name}: the picture has no room`)
     assert.ok(tip.x >= glass.x && tip.x <= glass.x + glass.w && tip.y >= glass.y && tip.y <= glass.y + glass.h, `${name}: the pointer is out of view`)
     assert.ok(Math.abs(picture.w / picture.h - 1.6) < 0.01, `${name}: the picture is stretched`)
+    const hint = phone.page.locator('#hint')
+    if (await hint.isVisible()) assert.ok((await hint.boundingBox()).y >= picture.y + picture.h - 0.5, `${name}: the picture covers a part of the hint`)
     const all = await phone.page.locator('#bar button, #bar input').evaluateAll(list => list.map(e => {
       const r = e.getBoundingClientRect()
       return { name: e.getAttribute('aria-label') ?? e.textContent, x: r.x, y: r.y, right: r.right, bottom: r.bottom, wide: e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON' }
@@ -660,6 +662,7 @@ story('bố cục khi mở bàn phím và khi xoay ngang', async (mac, phone, an
   await remember(mac, phone)
   await phone.slide([100, 300], [240, 420])
   await fits(phone, '13-doc')
+  assert.ok(await phone.page.locator('#hint').isVisible(), 'nobody learns what the fingers do')
   await phone.page.setViewportSize({ width: 393, height: 390 }) // the keyboard takes the rest
   await pause(200)
   await fits(phone, '14-doc-ban-phim')
