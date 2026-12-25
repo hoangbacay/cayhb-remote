@@ -41,8 +41,9 @@ type helper struct {
 	session *gate.Session
 	order   *stream.Order
 
-	mu              sync.Mutex
-	screen, pointer *link.Msg // last known, also from the phone itself
+	mu      sync.Mutex               // keeps what a new phone is told in order with what changes meanwhile
+	screen  *link.Msg                // last known
+	pointer atomic.Pointer[link.Msg] // the same, also from the phone itself, whose connection is locked then
 }
 
 type connection struct {
@@ -178,7 +179,7 @@ func (h *helper) keep(m link.Msg) {
 	if m.T == "screen" {
 		h.screen = &m
 	} else {
-		h.pointer = &m
+		h.pointer.Store(&m)
 	}
 }
 
@@ -203,7 +204,7 @@ func (h *helper) connect(s *gate.Session, offer string) (string, error) {
 		h.session, h.order = s, &stream.Order{}
 	}
 	var detach func()
-	peer, answer, err := stream.Answer(offer, h.order, sink{h.out, s, h.keep}, func(on bool) {
+	peer, answer, err := stream.Answer(offer, h.order, sink{h.out, s, &h.pointer}, func(on bool) {
 		if on {
 			detach = s.Attach()
 			h.log.Print("iPhone đã nối")
@@ -218,7 +219,7 @@ func (h *helper) connect(s *gate.Session, offer string) (string, error) {
 	h.last.Store(&connection{peer, s.Context(), context.AfterFunc(s.Context(), peer.Close)})
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for _, m := range []*link.Msg{h.screen, h.pointer} {
+	for _, m := range []*link.Msg{h.screen, h.pointer.Load()} {
 		if m != nil {
 			peer.Tell(m)
 		}
@@ -246,7 +247,7 @@ func (h *helper) drop() {
 type sink struct {
 	out     *outbox
 	session *gate.Session
-	place   func(link.Msg) // the phone put the pointer there
+	pointer *atomic.Pointer[link.Msg]
 }
 
 func (s sink) Input(in link.Input) {
@@ -254,7 +255,7 @@ func (s sink) Input(in link.Input) {
 		s.session.Used()
 	}
 	if in.T == "move" || in.T == "down" || in.T == "up" {
-		s.place(link.Msg{T: "pointer", X: in.X, Y: in.Y})
+		s.pointer.Store(&link.Msg{T: "pointer", X: in.X, Y: in.Y})
 	}
 	s.put(link.Msg{T: "input", Input: &in})
 }

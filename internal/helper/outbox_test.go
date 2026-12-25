@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"log"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -36,7 +37,7 @@ func enter(t *testing.T) (g *gate.Gate, token string, phone sink) {
 		t.Fatal(err)
 	}
 	s.Attach()
-	return g, token, sink{newOutbox(), s, func(link.Msg) {}}
+	return g, token, sink{newOutbox(), s, new(atomic.Pointer[link.Msg])}
 }
 
 func TestOnlyTouchesKeepTheSession(t *testing.T) {
@@ -59,6 +60,26 @@ func TestOnlyTouchesKeepTheSession(t *testing.T) {
 			t.Fatal("the connection itself keeps it open")
 		}
 	})
+}
+
+// An action comes with the connection locked. Whoever connects a phone holds another lock while it
+// uses the connection, so an action that waited for that one could stop both for good.
+func TestAnActionWaitsForNobodyWhoConnects(t *testing.T) {
+	_, _, phone := enter(t)
+	h := &helper{}
+	phone.pointer = &h.pointer
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		phone.Input(link.Input{T: "move", X: 0.5})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it waits")
+	}
 }
 
 func TestNothingFollowsTheEndOfASession(t *testing.T) {
