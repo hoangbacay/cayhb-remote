@@ -16,7 +16,8 @@ const address = 'https://localhost:8443'
 // The phone reaches the Mac through this process, so nothing here may hold it up.
 const run = async (program, args, more) => (await promisify(execFile)(program, args.map(String), { cwd: root, ...more })).stdout
 const hand = (...args) => run(tool, args, { timeout: 90_000 })
-const inside = (...args) => run('xcrun', ['simctl', 'spawn', iphone, ...args])
+const simulator = (...args) => run('xcrun', ['simctl', ...args], { timeout: 30_000 })
+const inside = (...args) => simulator('spawn', iphone, ...args)
 
 // Counts the pixels of a picture that have the colours of the patches in the window on the Mac.
 function patches(bmp) {
@@ -67,7 +68,7 @@ const helper = join(bundle, 'Contents/MacOS/cayhb-helper')
 await run('go', ['build', '-ldflags', `-X main.origin=${address}`, '-o', helper, './cmd/cayhb-helper'], { env: { ...process.env, GOARCH: 'amd64', CGO_ENABLED: '0' } })
 for (const signed of [helper, bundle]) await run('codesign', ['--force', '--options', 'runtime', '--sign', '-', signed])
 await run('go', ['run', join((await run('go', ['env', 'GOROOT'])).trim(), 'src/crypto/tls/generate_cert.go'), '--host', 'localhost', '--ca', '--duration', '24h'], { cwd: temporary })
-await run('xcrun', ['simctl', 'keychain', iphone, 'add-root-cert', join(temporary, 'cert.pem')])
+await simulator('keychain', iphone, 'add-root-cert', join(temporary, 'cert.pem'))
 const [key, cert] = ['key.pem', 'cert.pem'].map(name => readFileSync(join(temporary, name)))
 // TEMP: what the page on the phone does all the time.
 const spies = {
@@ -82,7 +83,19 @@ const spies = {
       fetch('/spy', { method: 'POST', body: [document.visibilityState, 'laid', globalThis.laid ?? 0, 'shape', globalThis.shape, 'late', Math.round(late), 'beats', beats, 'frames', video.getVideoPlaybackQuality().totalVideoFrames, video.paused ? 'paused' : '', document.getElementById('state').textContent].join(' ') }).catch(() => {})
       late = 0
       beats = 0
-    }, 1000)`,
+    }, 1000)
+    let notes = []
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'gesturestart', 'gesturechange', 'gestureend']) {
+      document.addEventListener(type, e => {
+        const where = t => t.identifier + ' at ' + Math.round(t.clientX) + ',' + Math.round(t.clientY)
+        notes.push(type + ' on ' + (e.target.id || e.target.tagName) + ' [' + Array.from(e.touches ?? [], where) + '] changed [' + Array.from(e.changedTouches ?? [], where) + '] scale ' + e.scale)
+        if (notes.length > 6 && type.endsWith('move')) notes.splice(-2, 1)
+      }, { capture: true, passive: true })
+    }
+    setInterval(() => {
+      if (notes.length) fetch('/spy', { method: 'POST', body: 'touches ' + notes.join('; ') }).catch(() => {})
+      notes = []
+    }, 500)`,
 }
 const front = createSecure({ key, cert }, (from, to) => {
   const { method, url: path, headers } = from
@@ -115,13 +128,13 @@ const does = {
   say: text => console.log('TEMP', text.replaceAll('\\n', '\n')),
   async shot(name) {
     const file = join(temporary, `${name}.jpg`)
-    await run('xcrun', ['simctl', 'io', iphone, 'screenshot', '--type=jpeg', file])
+    await simulator('io', iphone, 'screenshot', '--type=jpeg', file)
     await run('sips', ['-Z', 1100, '-s', 'formatOptions', 60, file])
     console.log(`SHOT ${name} ${readFileSync(file).toString('base64')}`)
   },
   async picture() {
     const file = join(temporary, 'phone')
-    await run('xcrun', ['simctl', 'io', iphone, 'screenshot', `${file}.png`])
+    await simulator('io', iphone, 'screenshot', `${file}.png`)
     await run('sips', ['-Z', 844, '-s', 'format', 'bmp', `${file}.png`, '--out', `${file}.bmp`])
     return patches(readFileSync(`${file}.bmp`)).join(' ')
   },
@@ -149,7 +162,9 @@ const does = {
 }
 const server = createServer(socket => {
   socket.on('error', () => {})
-  createInterface({ input: socket }).on('line', async line => {
+  const lines = createInterface({ input: socket })
+  lines.on('error', () => {})
+  lines.on('line', async line => {
     const [, what, more] = line.match(/^(\S+) ?(.*)$/s)
     const since = Date.now()
     try {
