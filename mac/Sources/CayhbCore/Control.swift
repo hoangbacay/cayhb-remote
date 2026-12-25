@@ -58,8 +58,8 @@ public final class Control {
         changed()
     }
 
-    /// Nothing leaves this Mac and nothing is typed any more once this returns. done follows when
-    /// everything that the session needed is undone.
+    /// Once this returns, nothing is typed any more and no picture of what comes next leaves this Mac.
+    /// done follows when everything that the session needed is undone.
     public func stop(done: @escaping () -> Void = {}) {
         lock.turnOff()
         send(Message("access"))
