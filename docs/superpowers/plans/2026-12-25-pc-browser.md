@@ -69,7 +69,7 @@
 
 - [x] Chuột thật của Safari đi hết đường tới ô nhập trên Mac. Chữ sang từng nửa từ vì ngừng tay vẫn đúng.
 - [x] Lời trên Mac nói về thiết bị, không chỉ iPhone.
-- [ ] Đẩy lên, đọc kết quả của Mac ảo và iPhone giả lập.
+- [x] Đẩy lên, đọc kết quả của Mac ảo và iPhone giả lập.
 
 ### Task 6: Cố ý làm hỏng, tài liệu
 
