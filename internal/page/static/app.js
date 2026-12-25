@@ -1,8 +1,9 @@
 import { call } from './call.js'
 import { control } from './control.js'
-import { create, sign } from './passkey.js'
+import { LOCK, NAME } from './device.js'
+import { able, create, sign } from './passkey.js'
 
-const FRESH = 90_000 // the Mac forgets its question to Face ID after 120 s
+const FRESH = 90_000 // the Mac forgets its question to the key after 120 s
 const LOOK = 5_000 // how often to look whether the Mac is there again
 const OWNER = 130_000 // longer than the Mac lets its owner think
 
@@ -12,7 +13,7 @@ const WORDS = {
   network: 'Không gọi được tới MacBook. Kiểm tra mạng rồi thử lại.',
   slow: 'Thử quá nhiều lần. Chờ một phút rồi thử lại.',
 }
-const ENDED = 'Phiên trước đã hết. MacBook tự ngắt khi rời trang này quá 1 phút, hoặc 10 phút không ai chạm iPhone.'
+const ENDED = 'Phiên trước đã hết. MacBook tự ngắt khi rời trang này quá 1 phút, hoặc 10 phút không ai dùng.'
 const words = (e, otherwise) => WORDS[e.reason] ?? otherwise
 
 const $ = id => document.getElementById(id)
@@ -22,7 +23,7 @@ const screens = document.querySelectorAll('#door > :is(section, form)')
 let shown = 'calling'
 let turn = 0 // whoever comes back from the Mac after somebody else took a turn is too late
 let asked = 0
-let question // for Face ID
+let question // for the key
 
 function show(name, notice = '') {
   shown = name
@@ -31,7 +32,7 @@ function show(name, notice = '') {
   $('door').hidden = !name
 }
 
-// Asks the Mac who it takes this phone for.
+// Asks the Mac who it takes this device for.
 async function greet(notice = '') {
   const mine = ++turn
   const hello = await call('hello', {}).catch(e => ({ state: 'broken', notice: e.reason === 'network' ? '' : words(e, '') }))
@@ -72,7 +73,7 @@ when($('login'), 'click', $('login'), async () => {
   try {
     answer = await sign(question.challenge, question.key)
   } catch {
-    return greet('Chưa quét được Face ID. Bấm để thử lại.')
+    return greet(`Chưa xác nhận được bằng ${LOCK}. Bấm để thử lại.`)
   }
   try {
     enter(await call('login', answer))
@@ -123,7 +124,8 @@ when($('make'), 'click', $('make'), async () => {
   try {
     key = await create(question.challenge, $('name').value)
   } catch {
-    return show('enroll', 'Chưa tạo được khóa Face ID. Bấm để thử lại.')
+    if (await able()) return show('enroll', `Chưa tạo được khóa ${LOCK}. Bấm để thử lại.`)
+    return show('stranger', `Thiết bị này chưa bật ${LOCK}. Bật lên rồi thêm lại, hoặc chọn Chỉ lần này trên MacBook.`)
   }
   try {
     enter(await call('enroll', { ticket: question.ticket, ...key }))
@@ -132,4 +134,6 @@ when($('make'), 'click', $('make'), async () => {
   }
 })
 
+$('name').value = NAME
+for (const e of document.querySelectorAll('.lock')) e.textContent = LOCK
 greet()

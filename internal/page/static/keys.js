@@ -42,12 +42,16 @@ export function keyFor(character) {
   return Object.hasOwn(CODES, plain) ? { k: CODES[plain], f } : undefined
 }
 
+// What the mouse or a key of a PC says about the keys that are held.
+export const held = e =>
+  (e.shiftKey ? SHIFT : 0) | (e.metaKey ? CONTROL : 0) | (e.altKey ? OPTION : 0) | (e.ctrlKey ? COMMAND : 0)
+
 // The key and the held keys to press on the Mac for a key of a PC's keyboard. Nothing if it writes
 // something, or if an input method such as Unikey means the text field with it.
 export function pressed(e) {
   // Keys that a program presses come from no place on the keyboard. 229 is one that Windows still works on.
   if (!e.code || e.keyCode === 229) return
-  const f = (e.shiftKey ? SHIFT : 0) | (e.metaKey ? CONTROL : 0) | (e.altKey ? OPTION : 0) | (e.ctrlKey ? COMMAND : 0)
+  const f = held(e)
   if (Object.hasOwn(NAMED, e.key)) return { k: NAMED[e.key], f }
   if (f <= SHIFT || e.getModifierState('AltGraph')) return
   // Shift counts as it is held, because Caps Lock writes capital letters too.
