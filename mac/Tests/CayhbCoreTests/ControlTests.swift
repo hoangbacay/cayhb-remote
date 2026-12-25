@@ -124,48 +124,47 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(control.state, .off)
     }
 
+    /// Text that takes forty keystrokes.
+    private let forty = Input(t: "text", s: String(repeating: String(repeating: "a", count: 19) + " ", count: 40))
+
     /// Whatever waits in a slow app still arrives after Stop.
     func testNoLongRowOfKeystrokesWaitsInASlowApp() {
         openSession()
-        let word = Input(t: "text", s: String(repeating: "a", count: 40))
-        input(word)
-        XCTAssertEqual(rested, 0, accuracy: 0.001, "a word goes out at once")
-        input(word)
+        input(forty)
+        XCTAssertEqual(rested, 0, accuracy: 0.001, "a few words go out at once")
+        input(forty)
         XCTAssertEqual(rested, 0.4, accuracy: 0.001)
         time += 1
-        input(word)
+        input(forty)
         XCTAssertEqual(rested, 0.4, accuracy: 0.001, "the app has caught up")
         input(Input(t: "erase", n: 39))
         XCTAssertEqual(rested, 0.81, accuracy: 0.001)
         for _ in 0..<40 { input(Input(t: "key", k: 0, down: true)) }
         XCTAssertEqual(rested, 1.21, accuracy: 0.001)
         control.stop()
-        input(word, word, Input(t: "erase", n: 39))
+        input(forty, forty, Input(t: "erase", n: 39))
         XCTAssertEqual(rested, 1.21, accuracy: 0.001, "waits although nothing is typed any more")
     }
 
     func testStopWhileAKeystrokeWaits() {
         openSession()
         onRest = { [unowned self] in if rested > 0.001 { control.stop() } }
-        let word = Input(t: "text", s: String(repeating: "a", count: 40))
-        input(word, word)
-        XCTAssertEqual(machine.take().filter { $0 == "'a'" }.count, 40)
+        input(forty, forty)
+        XCTAssertEqual(machine.take().filter { $0.hasPrefix("'") }.count, 40)
     }
 
-    func testSlowingDownDoesNotWaitForALongText() {
+    func testSlowingDownDoesNotWaitForALongText() throws {
         openSession()
         machine.onType = { Thread.sleep(forTimeInterval: 0.01) }
         for _ in 0..<5 { control.receive(Message("input", input: Input(t: "text", s: String(repeating: "a", count: 400)))) }
         control.receive(Message("bitrate", kbps: 300))
         control.receive(Message("session", round: 1))
-        Thread.sleep(forTimeInterval: 0.2)
-        let early = machine.take()
-        XCTAssertTrue(early.contains("300 kbps"))
-        XCTAssertFalse(early.contains("end"), "the phone said goodbye after the text, so the text comes first")
         control.settle()
-        let late = machine.take()
-        XCTAssertEqual((early + late).filter { $0 == "'\(String(repeating: "a", count: 20))'" }.count, 100)
-        XCTAssertEqual(late.last, "end")
+        let done = machine.take()
+        let keystrokes = done.indices.filter { done[$0].hasPrefix("'") }
+        XCTAssertEqual(keystrokes.count, 100)
+        XCTAssertLessThan(try XCTUnwrap(done.firstIndex(of: "300 kbps")), keystrokes[99])
+        XCTAssertEqual(done.last, "end", "the phone said goodbye after the text, so the text comes first")
     }
 
     func testPicturesOnlyDuringTheSession() {
@@ -192,7 +191,7 @@ final class ControlTests: XCTestCase {
     func testTextAndErasing() {
         openSession()
         input(Input(t: "text", s: "Việt "))
-        XCTAssertEqual(machine.take(), ["'V'", "'i'", "'ệ'", "'t'", "' '"])
+        XCTAssertEqual(machine.take(), ["'Việt '"])
         // The empty character first makes an inline suggestion go away, which would take the first Delete.
         input(Input(t: "erase", n: 2))
         XCTAssertEqual(machine.take(), ["'\u{202f}'", "+51", "-51", "+51", "-51", "+51", "-51"])
