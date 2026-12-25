@@ -256,65 +256,67 @@ final class LiveTests: XCTestCase {
         }
     }
 
-    // TEMP: does Chrome lose keys only until it has drawn the page?
-    func testEarly() throws {
-        guard let place = ProcessInfo.processInfo.environment["CAYHB_EARLY"] else { throw XCTSkip("only for a trial") }
-        let folder = URL(fileURLWithPath: place)
+    // TEMP: does a full stop too many still come when a space waits for Chrome?
+    func testSpaces() throws {
+        guard ProcessInfo.processInfo.environment["CAYHB_SPACES"] != nil else { throw XCTSkip("only for a trial") }
         let all = try sentences().prefix(10).joined(separator: " ")
+        let known = String(decoding: try JSONEncoder().encode(all), as: UTF8.self)
         let screen = CGDisplayBounds(CGMainDisplayID())
-        for round in 1...4 {
-            for web in [false, true] {
-                for (way, arguments, waits) in [("at once", [], false), ("at once, throwing away switched off", ["--allow-pre-commit-input"], false), ("once a click has arrived", [], true)] as [(String, [String], Bool)] {
-                    let name = "Early-\(UUID().uuidString.prefix(8))"
-                    let file = folder.appendingPathComponent("\(name).html")
-                    try Data("""
-                        <!doctype html><html lang="en" translate="no"><meta charset="utf-8">
-                        <style>html, body, textarea { width: 100%; height: 100%; margin: 0; box-sizing: border-box }</style>
-                        <body><script>
-                        const field = document.createElement('textarea')
-                        const events = []
-                        let last = performance.now() + 5000
-                        for (const type of ['click', 'keydown', 'keypress', 'input']) field.addEventListener(type, e => {
-                          last = performance.now()
-                          if (type === 'click') document.title = '\(name) clicked'
-                          events.push(Math.round(last) + (type === 'keydown' ? e.keyCode === 229 ? 'k' : 'K' : type === 'keypress' ? 'p' : type === 'input' ? 'i' : 'CLICK'))
-                        })
-                        let drawn = 0
-                        requestAnimationFrame(() => requestAnimationFrame(() => { drawn = Math.round(performance.now()) }))
-                        document.body.replaceChildren(field)
-                        field.focus()
-                        document.title = '\(name) here'
-                        const wait = setInterval(() => {
-                          if (performance.now() < last + 1500) return
-                          clearInterval(wait)
-                          const paints = performance.getEntriesByType('paint').map(p => p.name + ' ' + Math.round(p.startTime))
-                          field.value += '§' + JSON.stringify([field.value.length, 'second frame ' + drawn, ...paints, events.slice(0, 60).join(' ')])
-                          document.title = '\(name) done'
-                        }, 100)
-                        </script>
-                        """.utf8).write(to: file)
-                    let app = try open(web ? URL(string: "http://127.0.0.1:9876/\(name).html")! : file, in: "com.google.Chrome", chrome() + arguments)
-                    pump(60) { window(name) != nil } // also while it shows only the name of the file, as the failing test did
-                    guard let frame = window(name)?.frame else { return XCTFail("no page") }
-                    pump(waits ? 20 : 0.01) {
-                        click(x: frame.midX / screen.width, y: frame.midY / screen.height)
-                        if waits { pump(1) { window("\(name) clicked") != nil } }
-                        return !waits || window("\(name) clicked") != nil
-                    }
-                    for word in words(all) { hands.act(Input(t: "text", s: word)) }
-                    pump(30) { window("\(name) done") != nil }
-                    NSPasteboard.general.clearContents()
-                    press(kVK_ANSI_A, [.command])
-                    press(kVK_ANSI_C, [.command])
-                    pump(5) { NSPasteboard.general.string(forType: .string) != nil }
-                    let parts = (NSPasteboard.general.string(forType: .string) ?? "nothing").split(separator: "§", omittingEmptySubsequences: false).map(String.init)
-                    FileHandle.standardError.write(Data("EARLY \(web ? "http" : "file"), \(way), round \(round) | \(parts[0] == all ? "right" : "“\(parts[0])”") | \(parts.dropFirst().joined())\n".utf8))
-                    app.terminate()
-                    pump(5) { app.isTerminated }
-                    app.forceTerminate()
-                    pump(5) { app.isTerminated }
+        let end = Date() + 480
+        var page = 0
+        while Date() < end {
+            page += 1
+            let name = "Spaces-\(UUID().uuidString.prefix(8))"
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).html")
+            try Data("""
+                <!doctype html><html lang="en" translate="no"><meta charset="utf-8">
+                <style>html, body, textarea { width: 100%; height: 100%; margin: 0; box-sizing: border-box }</style>
+                <body><script>
+                const all = \(known)
+                const field = document.createElement('textarea')
+                let round = 0
+                let last = Infinity
+                field.onclick = () => { document.title = '\(name) ready 0' }
+                field.oninput = () => {
+                  const busy = performance.now() + (round ? 30 * Math.random() : 0)
+                  while (performance.now() < busy);
+                  last = performance.now()
                 }
+                setInterval(() => {
+                  if (performance.now() < last + 1000) return
+                  last = Infinity
+                  const now = field.value
+                  let at = 0
+                  while (at < now.length && now[at] === all[at]) at++
+                  field.value = ''
+                  document.title = `\(name) ready ${++round} ` + (now === all ? 'right' : `wrong “${now.slice(Math.max(0, at - 20), at + 20)}”`)
+                }, 100)
+                document.body.replaceChildren(field)
+                field.focus()
+                document.title = '\(name)'
+                </script>
+                """.utf8).write(to: file)
+            let app = try open(file, in: "com.google.Chrome", chrome())
+            pump(60) { window(name) != nil }
+            guard let frame = window(name)?.frame else { return XCTFail("no page") }
+            pump(20) {
+                click(x: frame.midX / screen.width, y: frame.midY / screen.height)
+                pump(1) { window("\(name) ready") != nil }
+                return window("\(name) ready") != nil
             }
+            for round in 1...5 {
+                let waits = (page + round) % 2 == 0
+                for word in words(all) {
+                    if waits || !word.hasPrefix(" ") { hands.act(Input(t: "text", s: word)) } else { mac.type([0x20]) }
+                }
+                pump(30) { window("\(name) ready \(round)") != nil }
+                let title = window(name)?.title ?? "no window"
+                FileHandle.standardError.write(Data("SPACES \(round == 1 ? "fresh page" : "slow page"), \(waits ? "waits" : "at once"): \(title)\n".utf8))
+            }
+            app.terminate()
+            pump(5) { app.isTerminated }
+            app.forceTerminate()
+            pump(5) { app.isTerminated }
         }
     }
 

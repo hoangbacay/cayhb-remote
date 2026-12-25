@@ -25,9 +25,8 @@ jobs:
         run: node --test test/*.test.mjs
 
   mac:
-    continue-on-error: true # on trial
     runs-on: macos-15-intel # like the Mac this is made for
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Get the code
         run: |
@@ -85,10 +84,14 @@ jobs:
         env:
           CAYHB_LIVE: 1
 
-  early: # TEMP
+  spaces: # TEMP
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
     runs-on: macos-15-intel
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - name: Get the code
         run: |
@@ -97,13 +100,8 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: Let Chrome start without a question whether it may
         run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - name: Type early
-        run: |
-          mkdir "$RUNNER_TEMP/early"
-          python3 -m http.server 9876 --bind 127.0.0.1 --directory "$RUNNER_TEMP/early" > /dev/null 2>&1 &
-          export CAYHB_EARLY="$RUNNER_TEMP/early"
-          swift test --package-path mac --filter 'testEarly|testTypesOnWebPages'
-          swift test --package-path mac --filter 'testTypesOnWebPages'
-          swift test --package-path mac --filter 'testTypesOnWebPages'
+      - name: Type into slow pages
+        run: swift test --package-path mac --filter 'testSpaces'
         env:
           CAYHB_LIVE: 1
+          CAYHB_SPACES: 1
