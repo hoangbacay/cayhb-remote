@@ -258,8 +258,8 @@ public final class Lock {           // an toàn khi gọi từ nhiều luồng
 
 Mỗi lệnh điều khiển và mỗi khung hình đều hỏi `controlling` trước khi làm. `Keyboard.type` gửi từng cụm ký tự NFC bằng mã phím 49. `InputSource` chuyển sang ABC khi phiên mở và trả lại khi phiên đóng. Cửa sổ của ứng dụng bỏ qua sự kiện do chính nó chèn vào, trừ nút Dừng.
 
-- [ ] Bài thử Swift: `Lock` (lượt cũ bị từ chối, tắt thì hết điều khiển), khung ống dẫn đọc được dữ liệu do Go ghi và ngược lại, chuyển AVCC sang Annex B, tách cụm ký tự (emoji, chữ rời).
-- [ ] `mac/build.sh` tạo `build/cayhb-remote.app` từ mã nguồn, ký tại chỗ. Commit.
+- [x] Bài thử Swift: `Lock` (lượt cũ bị từ chối, tắt thì hết điều khiển), khung ống dẫn đọc được dữ liệu do Go ghi và ngược lại, chuyển AVCC sang Annex B, tách cụm ký tự (emoji, chữ rời).
+- [x] `mac/build.sh` tạo `build/cayhb-remote.app` từ mã nguồn, ký tại chỗ. Commit.
 
 ### Task 10: Kiểm tra trên Mac ảo của GitHub
 
@@ -267,13 +267,13 @@ Mỗi lệnh điều khiển và mỗi khung hình đều hỏi `controlling` tr
 
 Không dùng action của bên thứ ba: lấy mã bằng `git`, dùng Go và Xcode có sẵn trên máy ảo. Quyền workflow chỉ đọc.
 
-- [ ] Linux: `go vet`, `go test -race ./...`, `node --test`. Mac Intel: `swift build`, `swift test`, dựng ứng dụng, chạy thử thật.
-- [ ] Thử thật trên Mac ảo, ghi rõ phần nào máy ảo không cho phép: gõ 30 câu vào ô nhập AppKit khi bật ABC và khi bật bộ gõ Telex có sẵn của macOS; chụp, nén và mở trang bằng Safari để đếm khung hình giải mã được; bấm Dừng thì khung hình và lệnh ngừng.
-- [ ] Đẩy lên, đọc kết quả, sửa tới khi xanh hoặc ghi lại giới hạn. Commit.
+- [x] Linux: `go vet`, `go test -race ./...`, `node --test`. Mac Intel: `swift build`, `swift test`, dựng ứng dụng, chạy thử thật.
+- [x] Thử thật trên Mac ảo, ghi rõ phần nào máy ảo không cho phép: gõ 30 câu vào ô nhập AppKit khi bật ABC và khi bật bộ gõ Telex có sẵn của macOS; chụp, nén và mở trang bằng Safari để đếm khung hình giải mã được; bấm Dừng thì khung hình và lệnh ngừng.
+- [x] Đẩy lên, đọc kết quả, sửa tới khi xanh hoặc ghi lại giới hạn. Commit.
 
 ### Task 11: Tài liệu và rà soát cuối
 
 **Files:** Modify `README.md`, `HANDOFF.md`, `CLAUDE.md`.
 
-- [ ] Rà bảo mật toàn bộ thay đổi trên nhánh, sửa lỗi tìm được, thêm bài thử cho từng lỗi.
-- [ ] Cập nhật tài liệu: cách dựng, cách thử, kết quả thật, phần chưa thử. Quét dữ liệu máy và bí mật trước khi đẩy. Commit.
+- [x] Rà bảo mật toàn bộ thay đổi trên nhánh, sửa lỗi tìm được, thêm bài thử cho từng lỗi.
+- [x] Cập nhật tài liệu: cách dựng, cách thử, kết quả thật, phần chưa thử. Quét dữ liệu máy và bí mật trước khi đẩy. Commit.
