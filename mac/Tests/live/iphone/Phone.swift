@@ -95,7 +95,16 @@ final class Phone: XCTestCase {
         let code = mac("code")
         XCTAssertEqual(code.count, 10, "the Mac shows no code")
         field.tap()
-        type(code)
+        // While the pretend iPhone is still busy, its keyboard now and then misses a tap.
+        let typed = { (field.value as? String ?? "").filter(\.isNumber) }
+        for (i, digit) in code.enumerated() {
+            for _ in 0..<3 where typed().count == i {
+                type(String(digit))
+                let end = Date() + 3
+                while typed().count == i, Date() < end { usleep(100_000) }
+            }
+        }
+        XCTAssertEqual(typed(), code)
         page.buttons["Tiếp tục"].tap()
         let digits = page.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]{3} [0-9]{3}'")).firstMatch
         see(digits)

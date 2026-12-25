@@ -70,6 +70,13 @@ jobs:
       - name: Let Chrome start without a question whether it may
         if: ${{ !cancelled() }}
         run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - name: Type while macOS offers its passwords, which it does for sure only in a new app
+        if: ${{ !cancelled() }}
+        run: |
+          out=$(swift test --package-path mac --filter LiveTests/testTypesAfterAPasswordField 2>&1) || { echo "$out"; exit 1; }
+          grep "passwords are offered: true" <<<"$out"
+        env:
+          CAYHB_LIVE: 1
       - name: Test the Mac app, with the screen, keyboard and pointer of this Mac
         if: ${{ !cancelled() }}
         run: swift test --package-path mac

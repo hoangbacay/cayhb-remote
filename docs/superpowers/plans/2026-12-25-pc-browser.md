@@ -74,4 +74,4 @@
 ### Task 6: Cố ý làm hỏng, tài liệu
 
 - [x] Làm hỏng từng chỗ mới, bài thử phải bắt được.
-- [ ] Cập nhật `README.md`, `HANDOFF.md`, `CLAUDE.md` và bảng quyết định.
+- [x] Cập nhật `README.md`, `HANDOFF.md`, `CLAUDE.md` và bảng quyết định.
