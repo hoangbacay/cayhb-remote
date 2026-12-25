@@ -769,7 +769,7 @@ onPC('chuột trên hình', async (mac, phone) => {
   await mac.until('the end of the drag', () => mac.inputs.at(-1)?.t === 'up')
   assert.equal(mac.inputs.at(-1).y, 1)
   assert.equal(mac.kinds(), 'down move up')
-  await mouse.move(width - 30, height - 5, { steps: 5 })
+  await mouse.move(width / 2, height - 5, { steps: 5 })
   await pause(150)
   assert.equal(mac.kinds(), '', 'the mouse is on the keys, not on the Mac')
 
@@ -814,11 +814,15 @@ onPC('gõ thẳng sang Mac, phím và phím tắt', async (mac, phone) => {
   let loads = 0
   phone.page.on('load', () => loads++)
 
+  // An input method of Windows needs the field before the first key.
+  const inField = async when => assert.ok(await phone.field.evaluate(e => e === document.activeElement), `the field has no keyboard ${when}`)
+
   // Without a click it works too: the button that was pressed last has the keyboard then.
   await keyboard.type('xin ')
   await mac.until('the first word', () => mac.text === 'xin ')
   await mouse.click(...await spot(phone, 0.4, 0.4))
   await mac.until('the click', () => mac.inputs.at(-1)?.t === 'up')
+  await inField('after a click on the picture')
   await keyboard.type('Hello, world 123')
   await keyboard.press('Enter')
   await mac.until('Return', () => mac.lines.length === 1)
@@ -827,7 +831,12 @@ onPC('gõ thẳng sang Mac, phím và phím tắt', async (mac, phone) => {
   // Backspace first takes back what stands in the field, then what the Mac had before.
   mac.field = [...'cũ']
   await keyboard.type('ab c')
-  for (let i = 0; i < 5; i++) await keyboard.press('Backspace')
+  mac.kinds()
+  for (let i = 0; i < 4; i++) await keyboard.press('Backspace')
+  assert.equal(await phone.field.inputValue(), '')
+  await mac.until('the field and the Mac are the same', () => mac.text === 'cũ')
+  assert.equal(mac.inputs.some(i => i.t === 'key'), false)
+  await keyboard.press('Backspace')
   await mac.until('Delete', () => mac.text === 'c')
   mac.inputs.length = 0
 
@@ -845,10 +854,11 @@ onPC('gõ thẳng sang Mac, phím và phím tắt', async (mac, phone) => {
   await expect('96 15/8 45/8', 'F5', 'Control+r', 'Control+n')
   await expect('36/1', 'Shift+Enter')
   assert.equal(loads, 0, 'the page was loaded again')
-  assert.equal(await phone.field.evaluate(e => e === document.activeElement), true)
+  await inField('after shortcuts')
 
   // A key on the bar holds for one key of the keyboard.
   await phone.button('Control').click()
+  await inField('after a click on the bar')
   await expect('126/2', 'ArrowUp')
   await phone.button('Command').click()
   await expect('49/8', 'Space')
@@ -956,6 +966,8 @@ onPC('hình chiếm gần hết cửa sổ, cửa sổ hẹp vẫn đủ phím',
       assert.ok(p.x >= 0 && p.right <= width && p.y >= glass.y + glass.h - 0.5 && p.bottom <= height && !p.wide, `${name}: "${p.name}" does not fit ${JSON.stringify(p)}`)
       assert.ok(p.right - p.x >= 24 && p.bottom - p.y >= 24, `${name}: "${p.name}" is too small`)
     }
+    const field = await phone.field.boundingBox()
+    assert.ok(field.width >= 240, `${name}: only ${field.width} are left for what one types`)
     if (width >= 1280) assert.ok(glass.h > height - 60, `${name}: the picture gets only ${glass.h} of ${height}`)
     assert.equal(await phone.page.locator('#hint').isVisible(), false, 'it explains fingers')
     await phone.shot(name)
