@@ -207,49 +207,77 @@ final class LiveTests: XCTestCase {
     }
 
     // TEMP
-    func testTempRest() throws {
+    func testTempSwallow() throws {
+        let way = ProcessInfo.processInfo.environment["CAYHB_TEMP_WAY"] ?? ""
+        let password = Self.password
         var log: [String] = []
-        func state() -> String { "“\(text.string)” marked \(text.markedRange()) selected \(text.selectedRange())" }
-        func watch(_ seconds: Double, until done: () -> Bool = { false }) {
+        func clock() -> Int { Int(ProcessInfo.processInfo.systemUptime * 1000) % 100000 }
+        func state() -> String { "“\(text.string)” “\(password.stringValue)” first \(type(of: Self.window.firstResponder)) key \(NSApp.keyWindow === Self.window)" }
+        func windows() -> String {
+            let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+            return all.map { "\($0[kCGWindowOwnerName as String] ?? "")/\($0[kCGWindowLayer as String] ?? "")/\(($0[kCGWindowBounds as String] as? NSDictionary)?["Width"] ?? "")x\(($0[kCGWindowBounds as String] as? NSDictionary)?["Height"] ?? "")" }.joined(separator: " ")
+                + " | mine: " + NSApp.windows.map { "\(type(of: $0)) \($0.isVisible) \($0.frame)" }.joined(separator: ", ")
+        }
+        func watch(_ seconds: Double) {
             let end = Date() + seconds
-            while Date() < end, !done() {
+            while Date() < end {
+                let asked = clock()
                 if let event = NSApp.nextEvent(matching: .any, until: Date() + 0.01, inMode: .default, dequeue: true) {
-                    let before = text.string
+                    let got = clock()
                     NSApp.sendEvent(event)
-                    if event.type == .keyDown || event.type == .keyUp {
-                        log.append("\(Int(event.timestamp * 1000) % 100000) at \(Int(ProcessInfo.processInfo.systemUptime * 1000) % 100000) \(event.type == .keyDown ? "down" : "up") “\(event.characters ?? "nil")” code \(event.keyCode) | \(before == text.string ? "same" : "changed") \(state())")
-                    }
-                }
+                    let isKey = event.type == .keyDown || event.type == .keyUp
+                    log.append("\(clock()): type \(event.type.rawValue) \(isKey ? "“\(event.characters ?? "nil")” code \(event.keyCode)" : "sub \(event.type == .appKitDefined || event.type == .systemDefined || event.type == .applicationDefined ? Int(event.subtype.rawValue) : -1)") window \(event.windowNumber) waited \(got - asked) handled \(clock() - got) \(isKey ? state() : "")")
+                } else if clock() - asked > 40 { log.append("\(clock()): nothing, but it took \(clock() - asked)") }
             }
         }
-        print("TEMP completion \(text.isAutomaticTextCompletionEnabled) spelling \(text.isAutomaticSpellingCorrectionEnabled) replace \(text.isAutomaticTextReplacementEnabled) check \(text.isContinuousSpellCheckingEnabled)")
-        for (name, predicts, after, parts) in [
-            ("half", true, false, ["Tôi ", "đa", "", "ng ", "ở ", "Đà "]), ("half after password", true, true, ["Tôi ", "đa", "", "ng ", "ở ", "Đà "]),
-            ("half, no prediction", false, false, ["Tôi ", "đa", "", "ng ", "ở ", "Đà "]), ("space", true, false, ["Tôi ", "đang", "", " ", "ở ", "Đà "]),
-            ("no rest", true, false, ["Tôi ", "đa", "ng ", "ở ", "Đà "]),
-        ] {
-            if #available(macOS 14, *) { text.inlinePredictionType = predicts ? .default : .no }
-            let all = parts.joined()
-            var bad = 0
-            for round in 1...12 {
-                if after {
-                    Self.window.makeFirstResponder(Self.password)
-                    for word in words("Mat-khau 2027!") { hands.act(Input(t: "text", s: word)) }
-                    watch(0.3)
-                    Self.window.makeFirstResponder(text)
-                }
-                text.string = ""
-                log = []
-                for part in parts {
-                    if part.isEmpty { watch(1); log.append("rested, \(state())") } else { hands.act(Input(t: "text", s: part)); log.append("sent “\(part)” at \(Int(ProcessInfo.processInfo.systemUptime * 1000) % 100000)") }
-                }
-                watch(2) { text.string == all }
-                let right = text.string == all
-                if !right { bad += 1 }
-                if round == 1 || !right { print("TEMP \(name) \(round) \(right ? "right" : "WRONG"):\n" + log.map { "TEMP     " + $0 }.joined(separator: "\n")) }
-            }
-            print("TEMP \(name): \(bad) of 12 wrong")
+        func send(_ part: String) { log.append("\(clock()): send “\(part)”"); hands.act(Input(t: "text", s: part)) }
+        func note(_ what: String) { log.append("\(clock()): \(what) \(state())") }
+        password.stringValue = ""
+        if way != "never" {
+            Self.window.makeFirstResponder(password)
+            for part in ["Mat", "khau"] { send(part) }
+            watch(0.3)
         }
+        note("typed")
+        log.append(windows())
+        if way != "stay" && way != "stay, key" { Self.window.makeFirstResponder(text) }
+        switch way {
+        case "text", "never": send("a"); watch(1)
+        case "text 3 s": send("a"); watch(3)
+        case "text, short": send("a"); watch(0.5)
+        case "stay", "stay, key": watch(1)
+        default: watch(1)
+        }
+        note("rested")
+        log.append(windows())
+        if way == "stay" { Self.shoot() }
+        switch way {
+        case "key", "stay, key": press(kVK_ANSI_N)
+        case "erase": send("b"); watch(0.1); hands.act(Input(t: "erase", n: 1))
+        case "arrow": press(kVK_LeftArrow)
+        case "owner": // as a keyboard would: nobody's mark, a real code, no text of its own
+            for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_N), keyDown: down)?.post(tap: .cghidEventTap) }
+        case "owner space":
+            for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Space), keyDown: down)?.post(tap: .cghidEventTap) }
+        default: send("X")
+        }
+        watch(0.5)
+        send("Y")
+        watch(0.5)
+        send("Z")
+        watch(1)
+        note("END \(way):")
+        print(log.map { "TEMP " + $0 }.joined(separator: "\n"))
+    }
+
+    private static func shoot() {
+        let file = NSTemporaryDirectory() + "temp.jpg"
+        let shot = Process()
+        shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        shot.arguments = ["-x", "-t", "jpg", file]
+        try? shot.run()
+        shot.waitUntilExit()
+        if let data = FileManager.default.contents(atPath: file) { print("SHOT stay \(data.base64EncodedString())") }
     }
 
     /// Rests now in the middle of a word, now before the space after it.
