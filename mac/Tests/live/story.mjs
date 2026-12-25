@@ -78,11 +78,23 @@ test('Safari thấy đúng màn hình của Mac', async () => {
 
 test('chuột và bàn phím trong Safari tới đúng ô nhập trên Mac', async () => {
   const { field: [x, y], screen: [w, h] } = await field.ask('where')
+  await safari.run(() => {
+    window.temp = [matchMedia('(hover: hover) and (pointer: fine)').matches, innerWidth, innerHeight, JSON.stringify(document.querySelector('video').getBoundingClientRect())]
+    for (const type of ['mousedown', 'mouseup', 'mousemove', 'keydown']) addEventListener(type, e => window.temp.push(`${type} ${e.clientX} ${e.clientY} ${e.target.id} ${e.button} ${e.code} ${e.key}`), true)
+    const { send } = window.wire
+    window.wire.send = function (m, sure) { window.temp.push(`${JSON.stringify(m)} at ${Math.round(performance.now())}`); return send.call(this, m, sure) }
+  })
+  console.log('TEMP before', hand('pointer'), hand('front'))
+  shot('truoc-khi-bam')
   field.tell('clear')
   await safari.click(await safari.run((x, y) => {
     const { left, top, width, height } = document.querySelector('video').getBoundingClientRect()
     return [Math.round(left + x * width), Math.round(top + y * height)]
   }, x / (w - 1), y / (h - 1)))
+  console.log('TEMP', JSON.stringify(await field.ask('where')), hand('pointer'), hand('front'), JSON.stringify(await safari.run(() => window.temp)))
+  await pause(2000)
+  console.log('TEMP later', JSON.stringify((await field.ask('where')).active), hand('pointer'), hand('front'), JSON.stringify(await safari.run(() => window.temp)))
+  shot('sau-khi-bam')
   await until('the field is in front', async () => (await field.ask('where')).active)
   await safari.press('x', 'i', 'n', ' ', 'c', 'h', 'a', 'o')
   await until('the text, the last word after a rest', () => field.text === 'xin chao')
