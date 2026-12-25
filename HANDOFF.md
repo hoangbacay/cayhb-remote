@@ -40,7 +40,11 @@ swift test --package-path mac         # ứng dụng Mac
 mac/build.sh                          # dựng build/cayhb-remote.app cho Intel, macOS 13
 ```
 
-Mỗi lần đẩy mã, [GitHub](.github/workflows/check.yml) chạy lại các bài trên máy của họ và quét lỗ hổng của thư viện. Họ cũng thử thật với màn hình, phím và chuột của Mac ảo, với Safari của Mac (`mac/Tests/live/story.mjs`), và với Safari, bàn phím Telex cùng Face ID của iPhone giả lập (`mac/Tests/live/iphone.mjs`). Phần thử thật chỉ chạy khi có biến `CAYHB_LIVE`. **Đừng đặt biến đó trên máy đang dùng**: bài thử sẽ gõ và bấm lung tung.
+Mỗi lần đẩy mã, [GitHub](.github/workflows/check.yml) chạy lại các bài trên máy của họ và quét lỗ hổng của thư viện. Trên một Mac Intel ảo, họ thử thật với màn hình, phím và chuột, gõ vào Safari, Chrome và TextEdit, có cả bộ gõ OpenKey, rồi đi trọn luồng bằng Safari (`mac/Tests/live/story.mjs`).
+
+Khi trang hay bài thử của nó thay đổi, [một lượt riêng](.github/workflows/iphone.yml) đi trọn luồng với Safari, bàn phím Telex và Face ID của iPhone giả lập (`mac/Tests/live/iphone.mjs`). Lượt này cần Mac ảo chip Apple, có lúc phải chờ lâu mới có máy.
+
+Phần thử thật chỉ chạy khi có biến `CAYHB_LIVE`. **Đừng đặt biến đó trên máy đang dùng**: bài thử sẽ gõ và bấm lung tung.
 
 Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay khi sửa trang hay phần mạng.
 
@@ -50,6 +54,7 @@ Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay
 - Safari không giữ cookie an toàn trên địa chỉ không mã hóa `http://localhost` ([lỗi của WebKit](https://bugs.webkit.org/show_bug.cgi?id=281149)). Vì vậy khi thử ngay trên máy Mac, Safari vào được nhưng không nhớ được thiết bị, còn Chrome thì nhớ. Khi trang có địa chỉ mã hóa ở bước 2 thì không còn vướng.
 - Mac đang ngủ thì không gọi dậy được. Trong phiên, Mac được giữ thức.
 - Con trỏ trên iPhone luôn là mũi tên. Chữ đang gõ hiện trên iPhone, kể cả mật khẩu.
+- Chữ không dấu gõ vào Safari trên Mac có thể bị macOS tự sửa, như "duong" thành "đường", giống như khi gõ bằng bàn phím của Mac. Muốn tắt thì vào Cài đặt hệ thống, mục Bàn phím, sửa phần nhập văn bản rồi bỏ chọn tự động sửa chính tả.
 - iPhone lỡ xóa khóa Face ID trong mục Mật khẩu thì trang vẫn chỉ mời quét mặt. Xóa thiết bị đó trong menu trên Mac rồi thêm lại.
 - Hình chụp theo cỡ hiển thị, không theo từng điểm Retina, để máy Intel cũ chạy nhẹ. Phóng to thì chữ kém nét hơn.
 - Chỉ thấy màn hình chính, không có tiếng, không chép được tệp. Nút Chép và Dán làm việc ngay trên Mac. Chữ chép trên iPhone thì dán vào ô gõ được, chữ chép trên Mac thì chưa sang iPhone được. Phím tắt tính theo bàn phím kiểu Mỹ.

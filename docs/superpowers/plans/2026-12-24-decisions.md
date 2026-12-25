@@ -14,6 +14,7 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Dán nhiều dòng thì thành một dòng | Dấu xuống dòng có thể gửi mất tin nhắn, dấu tab nhảy sang ô khác | Dán đoạn nhiều dòng phải xuống dòng lại |
 | Tắt tự sửa lỗi, tự viết hoa và kiểm tra chính tả trong ô gõ | Gõ gì thì sang đúng cái đó | Không có chữ hoa tự động |
 | Mỗi phím mang trọn từ kèm dấu cách sau nó, nhiều nhất 20 mã, không gõ từng ký tự | Gõ từng ký tự thì macOS tự sửa, như "hom nay" thành "Hom nay". Cắt giữa chừng thì Safari trên Mac đảo thứ tự chữ | Ứng dụng nào chỉ nhận ký tự đầu của mỗi phím sẽ thiếu chữ |
+| Để yên phần tự sửa chính tả của macOS trong Safari, giống khi gõ bằng bàn phím của Mac | Muốn tránh thì sau mỗi từ phải gõ thừa một ký tự rồi xóa. Làm vậy có thể xóa luôn người nhận mà ô thư vừa tạo ra từ chữ đó | Chữ không dấu gõ vào Safari có thể bị thêm dấu, như "duong" thành "đường". Chủ máy tắt được trong cài đặt bàn phím |
 | Không đẩy trước quá 40 phím, sau đó mỗi phím nghỉ 10 phần nghìn giây | Phím đã vào hàng đợi của macOS thì không rút lại được. Nếu hàng dài, chữ vẫn chạy tiếp sau khi bấm Dừng | Xóa hay gõ hơn 40 phím liền một lúc chỉ còn khoảng 100 phím mỗi giây |
 | ⌘, ⌥, ⌃, ⇧ cộng một chữ cái gõ trên iPhone thành phím tắt. Chữ ư tính là W | Bàn phím Telex đổi w thành ư | Phím tắt với phím ư thật sẽ bấm nhầm W |
 | Trong phiên, Mac dùng bố cục phím Latinh mà chủ máy dùng gần nhất, không ép về ABC | macOS chỉ đổi được sang bố cục đã bật sẵn, mà có máy bật U.S. thay cho ABC | Máy chỉ có bố cục khác kiểu Mỹ, như tiếng Pháp, thì phím tắt bấm lệch phím |
@@ -57,4 +58,6 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Bài đo bộ nén lấy trung vị của 30 hình | Mac ảo có lần đứng 15 giây ở một hình, chưa rõ vì sao | Nếu Mac thật cũng thỉnh thoảng đứng hình thì chỉ lúc dùng thật mới thấy |
 | Bài thử tự tắt phần mạng để xem ứng dụng có báo mất không | Ứng dụng thật luôn giữ phần mạng tới khi thoát, không nên thêm mã chỉ để thử | Không có |
 | Địa chỉ của trang đổi được lúc dựng phần mạng, không đổi được lúc chạy | Safari chỉ giữ cookie của thiết bị đã nhớ khi trang có mã hóa, nên bài thử iPhone cần địa chỉ khác | Không có |
-| Thử bàn phím iPhone bằng bài thử giao diện của Xcode trên iPhone giả lập | Công cụ điều khiển Safari không chạm được vào bàn phím của iOS | Mỗi lần đẩy mã thêm khoảng 15 phút máy của GitHub |
+| Gõ thử cả vào trang web trong Safari và Chrome, vào TextEdit và ô mật khẩu | Người ta gõ nhiều nhất là ở những chỗ đó. Hai lỗi gõ chữ chỉ lộ ra khi thử ở đó | Mỗi lần đẩy mã thêm vài phút máy của GitHub |
+| Thử bàn phím iPhone bằng bài thử giao diện của Xcode trên iPhone giả lập | Công cụ điều khiển Safari không chạm được vào bàn phím của iOS | Thêm khoảng 15 phút máy của GitHub mỗi lần chạy |
+| iPhone giả lập chỉ chạy khi trang hay bài thử của nó đổi, trên Mac ảo chip Apple. Các bài khác chạy mỗi lần đẩy mã, trên Mac ảo Intel | Trên Mac Intel ảo, iPhone giả lập quá chậm. Mac ảo chip Apple đang khan, có lúc chờ mãi không có máy | Lỗi do phần khác gây ra trên iPhone thì tới lần chạy sau mới thấy |
