@@ -39,6 +39,7 @@ final class Hands {
     private static let modifiers: [(flag: Flags, code: UInt16)] = [(.shift, 56), (.control, 59), (.option, 58), (.command, 55)]
     private static let atOnce = 40.0 // keystrokes
     private static let keyTime = 0.01 // for an app to work one off
+    private static let catchUp = 0.25 // for a browser to tell macOS what it holds now
     private static let clickTime = 0.5
     private static let clickDistance = 0.005 // of the screen
 
@@ -78,6 +79,9 @@ final class Hands {
         case "key":
             release(UInt16(input.k))
         case "text":
+            // macOS makes a full stop of a second space, and asks the app what stands in front of it.
+            // Chrome could still answer with what was there before the last word.
+            if input.s.hasPrefix(" "), lock.controlling { wait(until: busy + Self.catchUp) }
             for units in keystrokes(input.s) {
                 guard strike({ machine.type(units) }) else { return }
             }
@@ -111,9 +115,13 @@ final class Hands {
     private func strike(_ body: () -> Void) -> Bool {
         guard lock.controlling else { return false }
         busy = max(busy, now()) + Self.keyTime
-        let wait = busy - now() - Self.atOnce * Self.keyTime
-        if wait > 0 { rest(wait) }
+        wait(until: busy - Self.atOnce * Self.keyTime)
         return lock.act(body)
+    }
+
+    private func wait(until time: Double) {
+        let left = time - now()
+        if left > 0 { rest(left) }
     }
 
     private func move(_ x: Double, _ y: Double) {
