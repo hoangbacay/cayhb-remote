@@ -7,7 +7,6 @@ permissions:
 
 jobs:
   linux:
-    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,7 +25,7 @@ jobs:
         run: node --test test/*.test.mjs
 
   mac:
-    if: ${{ false }}
+    continue-on-error: true # on trial
     runs-on: macos-15-intel # like the Mac this is made for
     timeout-minutes: 20
     steps:
@@ -86,28 +85,25 @@ jobs:
         env:
           CAYHB_LIVE: 1
 
-  # Temporary
-  explore:
+  early: # TEMP
     continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [com.google.Chrome, com.apple.Safari org.mozilla.firefox]
     runs-on: macos-15-intel
-    timeout-minutes: 50
+    timeout-minutes: 25
     steps:
       - name: Get the code
         run: |
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
-      - name: Let the browsers start without a question whether they may
+      - name: Let Chrome start without a question whether it may
+        run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - name: Type early
         run: |
-          for app in "Google Chrome" Firefox; do sudo xattr -dr com.apple.quarantine "/Applications/$app.app"; done
-      - name: Type into other apps
-        run: |
-          node mac/Tests/live/cases.mjs &
-          swift test --package-path mac --filter 'testAsksAView|testCases|testTypesInTextEdit'
+          mkdir "$RUNNER_TEMP/early"
+          python3 -m http.server 9876 --bind 127.0.0.1 --directory "$RUNNER_TEMP/early" > /dev/null 2>&1 &
+          export CAYHB_EARLY="$RUNNER_TEMP/early"
+          swift test --package-path mac --filter 'testEarly|testTypesOnWebPages'
+          swift test --package-path mac --filter 'testTypesOnWebPages'
+          swift test --package-path mac --filter 'testTypesOnWebPages'
         env:
           CAYHB_LIVE: 1
-          CAYHB_CASES: ${{ matrix.browser }}
