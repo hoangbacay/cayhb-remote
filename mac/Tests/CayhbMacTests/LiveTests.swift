@@ -165,9 +165,13 @@ final class LiveTests: XCTestCase {
     }
 
     private func typesOnWebPages() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         try typesOnAPage(in: "com.apple.Safari", [])
-        try typesOnAPage(in: "com.google.Chrome", ["--user-data-dir=\(folder)", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain"])
+        try typesOnAPage(in: "com.google.Chrome", chrome())
+    }
+
+    private func chrome() -> [String] {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        return ["--user-data-dir=\(folder)", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain"]
     }
 
     /// Three times into each kind of field: word by word, in long pieces, and with words corrected.
@@ -224,35 +228,146 @@ final class LiveTests: XCTestCase {
         }
     }
 
-    // TEMP: what the Mac makes of text by itself.
-    func testTextEdit() throws {
-        print("TEMP spelling \(NSSpellChecker.isAutomaticSpellingCorrectionEnabled), replacement \(NSSpellChecker.isAutomaticTextReplacementEnabled), quotes \(NSSpellChecker.isAutomaticQuoteSubstitutionEnabled), dashes \(NSSpellChecker.isAutomaticDashSubstitutionEnabled), capitals \(NSSpellChecker.isAutomaticCapitalizationEnabled), periods \(NSSpellChecker.isAutomaticPeriodSubstitutionEnabled), completion \(NSSpellChecker.isAutomaticTextCompletionEnabled)")
-        print("TEMP languages \(NSSpellChecker.shared.userPreferredLanguages) of \(NSSpellChecker.shared.availableLanguages), automatic \(NSSpellChecker.shared.automaticallyIdentifiesLanguages)")
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).rtf")
-        try Data("{\\rtf1\\ansi }".utf8).write(to: file)
-        let app = try open(file, in: "com.apple.TextEdit", [])
+    // TEMP: which way of typing arrives in every app as it was?
+    func testWays() throws { try ways(["com.apple.Safari", "com.google.Chrome", "org.mozilla.firefox"]) }
+    func testWaysWhileOpenKeyRuns() throws {
+        try startOpenKey()
+        try ways(["com.apple.Safari", "com.google.Chrome"])
+    }
+
+    private func ways(_ browsers: [String]) throws {
+        let marked = try sentences().prefix(10).joined(separator: " ") + " "
+        let lower = try sentences().prefix(4).joined(separator: " ").lowercased()
+        let bare = String(lower.map { $0 == "đ" ? "d" : Character(String($0).folding(options: .diacriticInsensitive, locale: nil)) })
+            + " xin chao. toi la nam -- \"anh\"  em. i am here... teh adn (c) 1/2 dont "
+        let texts = [("marked", marked), ("bare", bare)]
+        log("WAY spelling \(NSSpellChecker.isAutomaticSpellingCorrectionEnabled), quotes \(NSSpellChecker.isAutomaticQuoteSubstitutionEnabled), dashes \(NSSpellChecker.isAutomaticDashSubstitutionEnabled), capitals \(NSSpellChecker.isAutomaticCapitalizationEnabled), periods \(NSSpellChecker.isAutomaticPeriodSubstitutionEnabled)")
+
+        for browser in browsers {
+            let name = "Ways \(UUID().uuidString.prefix(8))"
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).html")
+            try Data("""
+                <!doctype html><html lang="en" translate="no"><meta charset="utf-8">
+                <style>html, body, textarea { width: 100%; height: 100%; margin: 0; box-sizing: border-box }</style>
+                <body><textarea></textarea><script>
+                const field = document.querySelector('textarea')
+                addEventListener('keydown', e => { if (e.key === 'Escape') field.value = '' })
+                const texts = \(String(decoding: try JSONEncoder().encode(texts.map { $0.1 }), as: UTF8.self))
+                setInterval(() => {
+                  const now = field.value
+                  const same = text => { let i = 0; while (i < now.length && now[i] === text[i]) i++; return i }
+                  const at = Math.max(...texts.map(same))
+                  const note = !now ? 'empty' : texts.includes(now) ? 'right' : `${now.length} units, differs at ${at}: “${now.slice(Math.max(0, at - 12), at + 48)}”`
+                  const title = '\(name)⟦' + note + '⟧'
+                  if (document.title !== title) document.title = title
+                }, 100)
+                field.focus()
+                </script>
+                """.utf8).write(to: file)
+            guard let app = try? open(file, in: browser, browser == "com.google.Chrome" ? chrome() : []) else {
+                shot(browser)
+                continue
+            }
+            pump(60) { window(name) != nil }
+            guard let frame = window(name)?.frame else {
+                shot(browser)
+                continue
+            }
+            let screen = CGDisplayBounds(CGMainDisplayID())
+            click(x: frame.midX / screen.width, y: frame.midY / screen.height)
+            tryWays(browser, texts, clear: { press(kVK_Escape) }) { _ in
+                window(name)?.title.split(separator: "⟦").last?.split(separator: "⟧").first.map(String.init) ?? "gone"
+            }
+            shot(browser)
+            app.forceTerminate()
+        }
+
+        let note = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).rtf")
+        try Data("{\\rtf1\\ansi }".utf8).write(to: note)
+        let textEdit = try open(note, in: "com.apple.TextEdit", [])
         pump(3)
+        tryWays("TextEdit", texts, clear: {
+            press(kVK_ANSI_A, [.command])
+            press(kVK_Delete)
+        }) { wanted in
+            let now = text(in: textEdit) ?? ""
+            let at = zip(now, wanted).prefix { $0 == $1 }.count
+            return now.isEmpty ? "empty" : now == wanted ? "right" : "\(now.count) characters, differs at \(at): “\(now.dropFirst(max(0, at - 12)).prefix(60))”"
+        }
         shot("textedit")
-        let all = try sentences().joined(separator: " ")
-        let plain = String(all.map { ["đ": "d", "Đ": "D"][$0] ?? Character(String($0).folding(options: .diacriticInsensitive, locale: nil)) })
-        let texts = ["teh quick brwon fox adn teh dog ", "hom nay toi di lam ve muon qua ", "anh oi em ve nha roi nhe ", "xin chao. toi la nam ", "hai  ba ", "\"anh\" -- 'em' ", all, plain]
-        let ways: [(String, (String) -> Void)] = [
-            ("letter by letter", { word in for units in keystrokes(word) { self.mac.type(units); self.pump(0.01) } }),
-            ("whole words", { word in self.mac.type(Array(word.utf16)); self.pump(0.03) }),
-        ]
-        for text in texts {
-            for (name, write) in ways {
-                press(kVK_ANSI_A, [.command])
-                press(kVK_Delete)
-                pump(3) { self.text(in: app)?.isEmpty == true }
-                for word in words(text) { write(word) }
-                pump(5) { self.text(in: app) == text }
-                let got = self.text(in: app) ?? "nothing"
-                print("TEMP TextEdit, \(name): \(got == text ? "right" : "CHANGED") “\(got.prefix(got == text ? 40 : 2000))”")
+    }
+
+    // TEMP
+    private func tryWays(_ app: String, _ texts: [(String, String)], clear: () -> Void, state: (String) -> String) {
+        func cut(_ text: String, after end: (Character) -> Bool) -> [String] {
+            var parts = [""]
+            for character in text {
+                parts[parts.count - 1].append(character)
+                if end(character) { parts.append("") }
+            }
+            return parts.filter { !$0.isEmpty }
+        }
+        func full(_ parts: [String]) -> [String] {
+            parts.reduce(into: [""]) { rows, part in
+                if rows[rows.count - 1].utf16.count + part.utf16.count > 20 { rows.append("") }
+                rows[rows.count - 1] += part
             }
         }
-        shot("textedit-end")
+        let letters: (String) -> [String] = { $0.map { String($0) } }
+        let typed: (String) -> [String] = { cut($0) { !$0.isLetter } } // as the phone sends what somebody types
+        let units: (String) -> [String] = { full($0.map { String($0) }) }
+        let words: (String) -> [String] = { full(cut($0) { $0 == " " }) }
+        let space = CGKeyCode(kVK_Space)
+        typealias Way = (name: String, cut: (String) -> [String], pause: Double, code: CGKeyCode, flags: CGEventFlags)
+        let ways: [Way] = [
+            ("letters, at once", letters, 0, space, []),
+            ("letters, 10 ms", letters, 0.01, space, []),
+            ("typed, at once", typed, 0, space, []),
+            ("typed, at once again", typed, 0, space, []),
+            ("typed, 10 ms", typed, 0.01, space, []),
+            ("typed, 10 ms, one with option", typed, 0.01, space, .maskAlternate),
+            ("typed, 10 ms, one with fn", typed, 0.01, space, .maskSecondaryFn),
+            ("typed, 10 ms, one with shift", typed, 0.01, space, .maskShift),
+            ("typed, 10 ms, one with key 10", typed, 0.01, 10, []),
+            ("20 units, at once", units, 0, space, []),
+            ("20 units, 10 ms", units, 0.01, space, []),
+            ("20 units, 30 ms", units, 0.03, space, []),
+            ("words to 20, at once", words, 0, space, []),
+            ("words to 20, at once again", words, 0, space, []),
+            ("words to 20, 10 ms", words, 0.01, space, []),
+            ("words to 20, 30 ms", words, 0.03, space, []),
+        ]
+        let source = Injected.source()
+        for (kind, text) in texts {
+            for way in ways {
+                clear()
+                pump(5) { state(text) == "empty" }
+                let start = Date()
+                for part in way.cut(text) {
+                    let units = Array(part.utf16)
+                    for down in [true, false] {
+                        let event = CGEvent(keyboardEventSource: source, virtualKey: units.count == 1 ? way.code : space, keyDown: down)
+                        event?.flags = units.count == 1 ? way.flags : []
+                        event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                        Injected.post(event)
+                    }
+                    if way.pause > 0 { pump(way.pause) }
+                }
+                let sent = Date().timeIntervalSince(start)
+                var last = ""
+                var since = Date()
+                pump(20) {
+                    let now = state(text)
+                    if now != last { (last, since) = (now, Date()) }
+                    return now == "right" || Date().timeIntervalSince(since) > 3
+                }
+                log("WAY \(app) | \(kind) | \(way.name) | sent in \(Int(sent * 1000)) ms, there after \(Int(since.timeIntervalSince(start) * 1000)) ms | \(last)")
+            }
+        }
     }
+
+    // TEMP
+    private func log(_ line: String) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
 
     // The Mac's own Vietnamese input method
 
@@ -287,11 +402,19 @@ final class LiveTests: XCTestCase {
     // OpenKey, which many Macs in Vietnam use. The test Mac builds it from its source.
 
     func testTypesWhileOpenKeyRuns() throws {
+        try startOpenKey()
+        types(try sentences().joined(separator: " "))
+        try corrects()
+        correctsSuggestion()
+        try typesOnWebPages()
+    }
+
+    private func startOpenKey() throws {
         guard let path = ProcessInfo.processInfo.environment["CAYHB_OPENKEY"] else { throw XCTSkip("OpenKey is not here") }
         let openKey = Process()
         openKey.executableURL = URL(fileURLWithPath: path)
         try openKey.run()
-        defer {
+        addTeardownBlock {
             openKey.terminate()
             openKey.waitUntilExit()
         }
@@ -307,11 +430,6 @@ final class LiveTests: XCTestCase {
             return text.string == "tiếng "
         }
         XCTAssertEqual(text.string, "tiếng ", "OpenKey does nothing here, so this shows nothing")
-
-        types(try sentences().joined(separator: " "))
-        try corrects()
-        correctsSuggestion()
-        try typesOnWebPages()
     }
 
     // Pointer
