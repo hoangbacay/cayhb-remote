@@ -205,3 +205,92 @@ test('the Mac may put the pointer elsewhere, but not under a moving finger', () 
   assert.equal(hand.pad.state.x, x)
   assert.equal(hand.up(1).kinds().includes('down'), false)
 })
+
+// A mouse on a PC. The glass is wider than the picture, which stands in the middle of it.
+const window = { w: 1280, h: 640 }
+const side = (1280 - 1024) / 2
+
+test('the pointer is where the mouse is', () => {
+  const hand = new Hand(window)
+  hand.pad.aim(side + 256, 160)
+  assert.deepEqual(hand.sent, [{ t: 'move', x: 0.25, y: 0.25 }])
+  assert.deepEqual(hand.sure, [false])
+  assert.deepEqual(hand.spot(), { x: side + 256, y: 160 })
+  for (const [x, y, want] of [[0, 700, [0, 1]], [1280, -50, [1, 0]]]) {
+    hand.pad.aim(x, y)
+    assert.deepEqual([hand.pad.state.x, hand.pad.state.y], want, 'it stops at the edge of the picture')
+  }
+})
+
+test('the pointer is where the mouse is, also when fingers have zoomed in', () => {
+  const hand = new Hand(window)
+  hand.down([600, 300], [640, 300])
+  for (let i = 1; i <= 10; i++) hand.wait(16).to([600 - 10 * i, 300], [640 + 10 * i, 300])
+  hand.up(1).up(2)
+  assert.ok(hand.pad.state.scale > 1.5)
+  const { left, top } = hand.pad.state
+  for (const [x, y] of [[300, 200], [900, 500], [10, 630]]) {
+    hand.pad.aim(x, y)
+    const spot = hand.spot()
+    assert.ok(Math.abs(spot.x - x) < 0.1 && Math.abs(spot.y - y) < 0.1, JSON.stringify({ x, y, spot }))
+    assert.deepEqual([hand.pad.state.left, hand.pad.state.top], [left, top], 'the picture does not run away')
+  }
+})
+
+test('buttons of the mouse, with the keys that are held', () => {
+  const hand = new Hand(window)
+  hand.pad.aim(side + 512, 320)
+  hand.sent.length = 0
+  hand.pad.press(0, 8)
+  hand.pad.aim(side + 768, 320)
+  hand.pad.release(0, 0)
+  hand.pad.press(1, 0)
+  hand.pad.release(1, 0)
+  assert.deepEqual(hand.sent, [
+    { t: 'down', x: 0.5, y: 0.5, b: 0, f: 8 }, { t: 'move', x: 0.75, y: 0.5 }, { t: 'up', x: 0.75, y: 0.5, b: 0, f: 0 },
+    { t: 'down', x: 0.75, y: 0.5, b: 1, f: 0 }, { t: 'up', x: 0.75, y: 0.5, b: 1, f: 0 },
+  ])
+})
+
+test('one button at a time, because the Mac knows only one', () => {
+  const hand = new Hand(window)
+  assert.equal(hand.pad.pressed, false)
+  hand.pad.press(0, 0)
+  assert.equal(hand.pad.pressed, true)
+  hand.pad.press(1, 0)
+  hand.pad.release(1, 0)
+  assert.equal(hand.kinds(), 'down')
+  hand.pad.release(0, 0)
+  assert.equal(hand.kinds(), 'down up')
+  hand.pad.release(0, 0)
+  assert.equal(hand.kinds(), 'down up')
+  assert.equal(hand.pad.pressed, false)
+})
+
+test('a held button of the mouse is let go when the page is no longer in front', () => {
+  const hand = new Hand(window)
+  hand.pad.press(1, 0)
+  hand.pad.cancel()
+  assert.equal(hand.kinds(), 'down1 up1')
+  hand.pad.cancel()
+  hand.pad.release(1, 0)
+  assert.equal(hand.kinds(), 'down1 up1')
+})
+
+test('fingers and mouse do not get in the way of each other', () => {
+  const hand = new Hand(window).down([600, 300]).wait(450)
+  assert.equal(hand.kinds(), 'down')
+  hand.pad.aim(100, 100)
+  hand.pad.press(1, 0)
+  hand.pad.release(1, 0)
+  assert.equal(hand.kinds(), 'down')
+  hand.up(1)
+  assert.equal(hand.kinds(), 'down up')
+})
+
+test('the wheel, as far as the Mac takes it', () => {
+  const hand = new Hand(window)
+  hand.pad.wheel(0, 100)
+  hand.pad.wheel(-3.14159, -5000)
+  assert.deepEqual(hand.sent, [{ t: 'wheel', x: 0, y: 100 }, { t: 'wheel', x: -3.1, y: -1000 }])
+})

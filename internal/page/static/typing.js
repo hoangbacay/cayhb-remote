@@ -10,8 +10,9 @@ const encoder = new TextEncoder()
 // What a person sees as one character is one entry, however many codes it takes.
 const characters = text => Array.from(cutter.segment(text), part => part.segment)
 
-// Control characters would press keys on the Mac, so a pasted line break becomes a space.
-const clean = value => characters(value.replace(/\p{Cc}+/gu, ' ').normalize('NFC'))
+// Control characters would press keys on the Mac, so a pasted line break becomes a space. OpenKey on
+// a PC writes an empty character for a moment before it corrects a word.
+const clean = value => characters(value.replaceAll('\u202f', '').replace(/\p{Cc}+/gu, ' ').normalize('NFC'))
 
 const isLetter = character => /^[\p{L}\p{M}]+$/u.test(character)
 

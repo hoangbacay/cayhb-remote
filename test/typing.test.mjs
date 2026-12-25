@@ -199,3 +199,26 @@ test('2000 random edits: the Mac always ends up with the same text', () => {
     }
   }
 })
+
+test('the empty character of an input method on a PC never reaches the Mac', () => {
+  // OpenKey writes one before it takes letters back, to close the suggestions of a browser.
+  const mac = new Mac()
+  const typist = new Typist(mac.send)
+  for (const value of ['t', 'to', 'to\u202f', 'to', 't', 'tô', 'tôi', 'tôi ']) typist.input(value)
+  assert.deepEqual(mac.sent, [{ t: 'text', s: 'tôi ' }])
+})
+
+test('a word that went out half done is finished and corrected', () => {
+  const mac = new Mac()
+  const typist = new Typist(mac.send)
+  typist.input('ngu')
+  typist.flush('ngu')
+  assert.equal(mac.text, 'ngu')
+  for (const value of ['nguy', 'nguye', 'nguyê', 'nguyên', 'nguyễn', 'nguyễn ']) typist.input(value)
+  assert.equal(mac.text, 'nguyễn ')
+  assert.equal(mac.sent.some(m => m.t === 'erase'), false)
+
+  typist.flush('nguyễn toi')
+  for (const value of ['nguyễn to', 'nguyễn t', 'nguyễn tô', 'nguyễn tôi', 'nguyễn tôi ']) typist.input(value)
+  assert.equal(mac.text, 'nguyễn tôi ')
+})

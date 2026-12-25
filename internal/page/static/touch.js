@@ -1,5 +1,6 @@
 // The glass of the phone works like the Mac's own trackpad: fingers move a pointer that is drawn
-// on the phone, and the picture of the Mac moves along so that the pointer stays in view.
+// on the phone, and the picture of the Mac moves along so that the pointer stays in view. A mouse
+// on a PC points at the picture itself.
 
 const SLOP = 8 // CSS pixels a resting finger may wander
 const HOLD = 400 // ms; shorter is a tap, longer grabs
@@ -29,6 +30,7 @@ export class Trackpad {
   #began = 0
   #last = 0
   #stay = () => {} // stops the timer that grabs
+  #mouse = null // button that is held
 
   // send(message, sure) takes actions; later(fn, ms) starts a timer and returns how to stop it.
   constructor({ send, later }) {
@@ -132,6 +134,39 @@ export class Trackpad {
     this.#fingers.clear()
     this.#mode = 'idle'
     if (held) this.#button('up', 0)
+    this.release(this.#mouse, 0)
+  }
+
+  // The mouse is at this place of the glass. The picture stays, or it would run away from the mouse.
+  aim(x, y) {
+    if (this.#mode !== 'idle') return
+    const { width, height } = this.#fit()
+    this.#x = short(between(0, (x - this.#left) / (width * this.#zoom), 1))
+    this.#y = short(between(0, (y - this.#top) / (height * this.#zoom), 1))
+    this.#sendMove(false)
+  }
+
+  // The Mac knows one held button. A second one meanwhile does nothing.
+  press(b, f) {
+    if (this.#mode !== 'idle' || this.pressed) return
+    this.#mouse = b
+    this.#button('down', b, { f })
+  }
+
+  release(b, f) {
+    if (!this.pressed || b !== this.#mouse) return
+    this.#mouse = null
+    this.#button('up', b, { f })
+  }
+
+  get pressed() {
+    return this.#mouse !== null
+  }
+
+  // Positive y shows what is further down.
+  wheel(x, y) {
+    const wheel = travel => Math.round(between(-MOST_WHEEL, travel, MOST_WHEEL) * 10) / 10
+    this.#send({ t: 'wheel', x: wheel(x), y: wheel(y) })
   }
 
   #over() {
@@ -149,8 +184,8 @@ export class Trackpad {
     this.#button('up', b)
   }
 
-  #button(t, b) {
-    this.#send({ t, x: this.#x, y: this.#y, b })
+  #button(t, b, held) {
+    this.#send({ t, x: this.#x, y: this.#y, b, ...held })
   }
 
   #sendMove(sure) {
@@ -191,8 +226,7 @@ export class Trackpad {
     } else {
       // What lies under the fingers goes with them.
       const points = this.#screen.w / (this.#fit().width * this.#zoom)
-      const wheel = travel => Math.round(between(-MOST_WHEEL, -travel * points, MOST_WHEEL) * 10) / 10
-      this.#send({ t: 'wheel', x: wheel(now.x - before.x), y: wheel(now.y - before.y) })
+      this.wheel((before.x - now.x) * points, (before.y - now.y) * points)
     }
   }
 
