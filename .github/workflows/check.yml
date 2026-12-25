@@ -44,15 +44,6 @@ jobs:
         run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - name: What is installed here
         run: sw_vers && swift --version && go version
-      # Temporary
-      - name: Are the symbols of the menu as old as macOS 13?
-        run: |
-          python3 -c '
-          import plistlib
-          p = plistlib.load(open("/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/name_availability.plist", "rb"))
-          for s in ["display", "display.and.arrow.down", "exclamationmark.triangle", "record.circle.fill"]:
-              year = p["symbols"].get(s)
-              print("symbol", s, year, p["year_to_release"].get(year))'
       - name: Test the network part
         if: ${{ !cancelled() }}
         run: go test ./...
@@ -96,49 +87,11 @@ jobs:
           node --test-reporter=spec mac/Tests/live/story.mjs
         env:
           CAYHB_LIVE: 1
-          SHOTS: 1
 
-  # Temporary: does it compile with the tools for macOS 13, which are older than those here?
-  old-compiler:
-    if: ${{ false }}
-    runs-on: macos-15-intel
-    timeout-minutes: 15
-    steps:
-      - name: Get the code
-        run: |
-          git init -q .
-          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
-          git checkout -q FETCH_HEAD
-      - name: Compile with Swift 5.9.2 and 5.10.1
-        run: |
-          ls -d /Library/Developer/CommandLineTools/SDKs/*
-          for version in 5.9.2 5.10.1; do
-            curl -sSfo "$RUNNER_TEMP/$version.pkg" "https://download.swift.org/swift-$version-release/xcode/swift-$version-RELEASE/swift-$version-RELEASE-osx.pkg"
-            pkgutil --check-signature "$RUNNER_TEMP/$version.pkg" | head -8
-            pkgutil --expand-full "$RUNNER_TEMP/$version.pkg" "$RUNNER_TEMP/$version"
-            swiftc=$(find "$RUNNER_TEMP/$version" -path "*/usr/bin/swiftc" | head -1)
-            "$swiftc" --version
-            for sdk in /Library/Developer/CommandLineTools/SDKs/MacOSX1[0-9].[0-9]*.sdk; do
-              echo "=== Swift $version with $sdk"
-              out=$(mktemp -d)
-              for module in CayhbCore CayhbMac cayhb-remote; do
-                options=(-sdk "$sdk" -target x86_64-apple-macosx13.0 -swift-version 5 -module-name "${module//-/_}" -I "$out")
-                "$swiftc" -typecheck "${options[@]}" mac/Sources/$module/*.swift && echo "ok: $module" || echo "FAILED: $module"
-                "$swiftc" -emit-module -o "$out/${module//-/_}.swiftmodule" "${options[@]}" mac/Sources/$module/*.swift 2>/dev/null || true
-              done
-            done
-          done
-
-  # Temporary: can the page be tested in the Safari of a pretend iPhone?
   iphone:
-    if: ${{ false }}
     continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15-intel, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    runs-on: macos-15
+    timeout-minutes: 40
     env:
       CAYHB_LIVE: 1
       SHOTS: 1
@@ -156,7 +109,7 @@ jobs:
         run: |
           phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
           echo "CAYHB_IPHONE=$phone" >> "$GITHUB_ENV"
-          time xcrun simctl bootstatus "$phone" -b | tail -3
+          xcrun simctl bootstatus "$phone" -b | tail -1
           xcrun simctl spawn "$phone" defaults write -g AppleKeyboards -array "vi_VN-Telex@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
           xcrun simctl spawn "$phone" defaults write -g AppleKeyboardsExpanded -int 1 # or the list does not count
       - name: Wait until the new iPhone is done with itself
@@ -164,11 +117,9 @@ jobs:
           for _ in $(seq 30); do
             idle=$(top -l 2 -s 5 -n 0 | awk '/^CPU usage/ { idle = int($7) } END { print idle }')
             echo "$idle % idle"
-            ps -Ao pcpu,rss,comm -r | sed -n 2,5p && sysctl vm.swapusage # TEMP
             [ "$idle" -lt 60 ] || break
           done
-      - name: Type Vietnamese on the keyboard of the iPhone
-        timeout-minutes: 30
+      - name: Go the whole way with an iPhone
         run: node mac/Tests/live/iphone.mjs
 
   # Temporary
@@ -200,7 +151,10 @@ jobs:
             defaults write com.tuyenmai.openkey "${setting%=*}" -int "${setting#*=}"
           done
           echo "CAYHB_OPENKEY=$PWD/out/Build/Products/Release/OpenKey.app/Contents/MacOS/OpenKey" >> "$GITHUB_ENV"
+      - name: Let the browsers start without a question whether they may
+        run: |
+          for app in "Google Chrome" Firefox; do sudo xattr -dr com.apple.quarantine "/Applications/$app.app"; done
       - name: Type into other apps
-        run: swift test --package-path mac --filter 'testWays'
+        run: swift test --package-path mac --filter 'testWays|testMacOSCorrectsNothing|testTypesOnWebPages|testTypesAPassword|testTypesWhileOpenKeyRuns'
         env:
           CAYHB_LIVE: 1
