@@ -131,6 +131,7 @@ jobs:
 
   # Temporary: can the page be tested in the Safari of a pretend iPhone?
   iphone:
+    if: ${{ false }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -172,13 +173,13 @@ jobs:
 
   # Temporary
   explore:
-    if: ${{ false }}
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15-intel, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Get the code
         run: |
@@ -200,6 +201,6 @@ jobs:
           done
           echo "CAYHB_OPENKEY=$PWD/out/Build/Products/Release/OpenKey.app/Contents/MacOS/OpenKey" >> "$GITHUB_ENV"
       - name: Type into other apps
-        run: swift test --package-path mac --filter 'testTextEdit|testTypesOnWebPages|testTypesWhileOpenKeyRuns'
+        run: swift test --package-path mac --filter 'testWays'
         env:
           CAYHB_LIVE: 1
