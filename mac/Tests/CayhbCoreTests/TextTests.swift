@@ -5,10 +5,18 @@ import XCTest
 final class TextTests: XCTestCase {
     private func pieces(_ text: String) -> [String] { keystrokes(text).map { String(decoding: $0, as: UTF16.self) } }
 
-    func testOneKeystrokeForEachCharacter() {
-        XCTAssertEqual(pieces("Tiếng Việt"), ["T", "i", "ế", "n", "g", " ", "V", "i", "ệ", "t"])
-        XCTAssertEqual(pieces("👨‍👩‍👧‍👦🇻🇳👍🏽1️⃣"), ["👨‍👩‍👧‍👦", "🇻🇳", "👍🏽", "1️⃣"])
+    func testAWordIsOneKeystroke() {
+        XCTAssertEqual(pieces("Tiếng "), ["Tiếng "])
+        XCTAssertEqual(pieces("Việt"), ["Việt"])
+        XCTAssertEqual(pieces("🇻🇳👍🏽1️⃣"), ["🇻🇳👍🏽1️⃣"])
+        XCTAssertEqual(pieces(" "), [" "])
         XCTAssertEqual(pieces(""), [])
+    }
+
+    func testSpacesStayBehindTheirWord() {
+        XCTAssertEqual(pieces("Mưa lớn kéo dài khiến nhiều tuyến phố."), ["Mưa lớn kéo dài ", "khiến nhiều tuyến ", "phố."])
+        XCTAssertEqual(pieces("Mưa lớn kéo dài nào  đó"), ["Mưa lớn kéo dài ", "nào  đó"])
+        XCTAssertEqual(pieces("  Hãy tắt máy tính trước khi về"), ["  Hãy tắt máy tính ", "trước khi về"])
     }
 
     func testLooseMarksBecomeWholeLetters() {
@@ -17,16 +25,20 @@ final class TextTests: XCTestCase {
     }
 
     func testAKeystrokeCarriesAtMostTwentyUnits() {
-        let long = "e" + String(repeating: "\u{0301}\u{0302}", count: 40) + "👨🏽‍❤️‍💋‍👨🏿" + "a" + String(repeating: "\u{E0067}", count: 15)
-        let parts = keystrokes(long)
-        XCTAssertTrue(parts.allSatisfy { !$0.isEmpty && $0.count <= 20 })
-        XCTAssertEqual(String(decoding: parts.joined(), as: UTF16.self), long.precomposedStringWithCanonicalMapping)
-        XCTAssertTrue(parts.allSatisfy { !UTF16.isTrailSurrogate($0[0]) }, "an emoji was cut in half")
+        XCTAssertEqual(pieces("abcdefghijklmnopqrs tuv"), ["abcdefghijklmnopqrs ", "tuv"])
+        XCTAssertEqual(pieces("abcdefghijklmnopqrst uv"), ["abcdefghijklmnopqrst", " uv"])
+        let marks = "e" + String(repeating: "\u{0301}\u{0302}", count: 40), tags = "a" + String(repeating: "\u{E0067}", count: 15)
+        for long in [marks, tags, marks + "👨🏽‍❤️‍💋‍👨🏿" + tags] {
+            let parts = keystrokes(long)
+            XCTAssertTrue(parts.allSatisfy { !$0.isEmpty && $0.count <= 20 })
+            XCTAssertEqual(String(decoding: parts.joined(), as: UTF16.self), long.precomposedStringWithCanonicalMapping)
+            XCTAssertTrue(parts.allSatisfy { !UTF16.isTrailSurrogate($0[0]) }, "an emoji was cut in half")
+        }
     }
 
     func testALongTextTakesFewKeystrokes() {
-        XCTAssertEqual(pieces(String(repeating: "ệ", count: 40)).count, 40)
-        XCTAssertEqual(pieces(String(repeating: "ệ", count: 41)).map(\.count), [20, 20, 1])
+        XCTAssertEqual(pieces(String(repeating: "ệ", count: 41) + " và").map(\.count), [20, 20, 4])
+        XCTAssertEqual(pieces("👨‍👩‍👧‍👦👨‍👩‍👧‍👦"), ["👨‍👩‍👧‍👦", "👨‍👩‍👧‍👦"])
         let long = String(repeating: "Tiếng Việt 👨‍👩‍👧‍👦 ", count: 12)
         let parts = pieces(long)
         XCTAssertTrue(parts.allSatisfy { $0.utf16.count <= 20 })

@@ -13,7 +13,7 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Chữ đang gõ dở chỉ sang Mac khi xong từ: sau dấu cách, Enter hoặc khi chạm chỗ khác | Gửi từng chữ cái thì phải xóa đi viết lại liên tục, đó là chỗ dễ sai dấu | Từ cuối hiện trên Mac chậm hơn |
 | Dán nhiều dòng thì thành một dòng | Dấu xuống dòng có thể gửi mất tin nhắn, dấu tab nhảy sang ô khác | Dán đoạn nhiều dòng phải xuống dòng lại |
 | Tắt tự sửa lỗi, tự viết hoa và kiểm tra chính tả trong ô gõ | Gõ gì thì sang đúng cái đó | Không có chữ hoa tự động |
-| Đoạn dài hơn 40 ký tự được gõ theo cụm, mỗi cụm nhiều nhất 20 mã. Chữ ngắn vẫn gõ từng ký tự | Dán đoạn dài nhanh hơn nhiều, nhất là vào ứng dụng nặng | Ứng dụng nào chỉ nhận ký tự đầu của mỗi phím sẽ thiếu chữ khi dán đoạn dài |
+| Mỗi phím mang trọn từ kèm dấu cách sau nó, nhiều nhất 20 mã, không gõ từng ký tự | Gõ từng ký tự thì macOS tự sửa, như "hom nay" thành "Hom nay". Cắt giữa chừng thì Safari trên Mac đảo thứ tự chữ | Ứng dụng nào chỉ nhận ký tự đầu của mỗi phím sẽ thiếu chữ |
 | Không đẩy trước quá 40 phím, sau đó mỗi phím nghỉ 10 phần nghìn giây | Phím đã vào hàng đợi của macOS thì không rút lại được. Nếu hàng dài, chữ vẫn chạy tiếp sau khi bấm Dừng | Xóa hay gõ hơn 40 phím liền một lúc chỉ còn khoảng 100 phím mỗi giây |
 | ⌘, ⌥, ⌃, ⇧ cộng một chữ cái gõ trên iPhone thành phím tắt. Chữ ư tính là W | Bàn phím Telex đổi w thành ư | Phím tắt với phím ư thật sẽ bấm nhầm W |
 | Trong phiên, Mac dùng bố cục phím Latinh mà chủ máy dùng gần nhất, không ép về ABC | macOS chỉ đổi được sang bố cục đã bật sẵn, mà có máy bật U.S. thay cho ABC | Máy chỉ có bố cục khác kiểu Mỹ, như tiếng Pháp, thì phím tắt bấm lệch phím |
@@ -52,7 +52,7 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Quyết định | Vì sao | Nếu sai thì mất gì |
 | --- | --- | --- |
 | Không dừng lại xin duyệt bản kế hoạch | Chủ dự án đã duyệt cả thiết kế và việc làm bản thử trong một câu | Chủ dự án chỉ thấy kế hoạch khi đọc báo cáo |
-| Trang và 18 tình huống trọn luồng làm cùng lúc, máy Mac ảo chạy sớm hơn kế hoạch | Không có trình duyệt thì không thử được trang, không có Mac thì không biên dịch được phần Mac | Không có |
+| Trang và các tình huống trọn luồng làm cùng lúc, máy Mac ảo chạy sớm hơn kế hoạch | Không có trình duyệt thì không thử được trang, không có Mac thì không biên dịch được phần Mac | Không có |
 | Khóa Face ID giả chỉ nằm trong phần bài thử | Không bao giờ lọt vào chương trình thật | Không có |
 | Bài đo bộ nén lấy trung vị của 30 hình | Mac ảo có lần đứng 15 giây ở một hình, chưa rõ vì sao | Nếu Mac thật cũng thỉnh thoảng đứng hình thì chỉ lúc dùng thật mới thấy |
 | Bài thử tự tắt phần mạng để xem ứng dụng có báo mất không | Ứng dụng thật luôn giữ phần mạng tới khi thoát, không nên thêm mã chỉ để thử | Không có |
