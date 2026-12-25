@@ -1,5 +1,6 @@
 import CayhbCore
 import CoreMedia
+import VideoToolbox
 import XCTest
 @testable import CayhbMac
 
@@ -104,6 +105,17 @@ final class EncoderTests: XCTestCase {
         let end = Date() + 5
         while queue.sync(execute: { !pictures.dropFirst(count).contains { $0.key } }) && Date() < end { Thread.sleep(forTimeInterval: 0.01) }
         queue.sync { XCTAssertTrue(pictures.dropFirst(count).contains { $0.key }) }
+    }
+
+    /// With this profile the encoder of the system keeps more pictures than may be inside. The one in
+    /// an older Mac may do so with every profile.
+    func testPicturesComeOutOfAnEncoderThatKeepsSome() {
+        encoder = Encoder(queue: queue, profile: kVTProfileLevel_H264_High_AutoLevel) { [unowned self] in pictures.append($0) }
+        queue.sync { encoder.bitrate(4000) }
+        for i in 0..<10 {
+            queue.sync { encoder.show(pixels(at: i * 8)) }
+            _ = wait(for: i + 1)
+        }
     }
 
     func testPicturesDoNotWaitInTheEncoder() {

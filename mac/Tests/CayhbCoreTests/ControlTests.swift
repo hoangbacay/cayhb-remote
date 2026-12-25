@@ -9,11 +9,13 @@ private final class FakeMachine: Machine {
     var onType: (() -> Void)?
     var secret = false
     var listIsOpen = false
+    private(set) var reachable = false // only read after settle
 
     private func note(_ s: String) { lock.lock(); notes.append(s); lock.unlock() }
     /// Everything since the last call.
     func take() -> [String] { lock.lock(); defer { notes = []; lock.unlock() }; return notes }
 
+    func stayReachable(_ on: Bool) { reachable = on }
     func begin() { note("begin") }
     func end() { note("end") }
     func key(_ code: UInt16, down: Bool, flags: Flags) { note("\(down ? "+" : "-")\(code)\(flags.isEmpty ? "" : "/\(flags.rawValue)")") }
@@ -107,9 +109,36 @@ final class ControlTests: XCTestCase {
         let done = expectation(description: "done")
         control.stop {
             XCTAssertEqual(self.machine.take(), ["end"])
+            XCTAssertFalse(self.machine.reachable)
             done.fulfill()
         }
         wait(for: [done], timeout: 5)
+    }
+
+    /// Nobody gets into a sleeping Mac. But it sleeps as always when nobody may come.
+    func testStaysReachableWhileAccessIsOn() {
+        control.settle()
+        XCTAssertFalse(machine.reachable)
+        openSession()
+        XCTAssertTrue(machine.reachable)
+        receive(Message("session", round: 1))
+        XCTAssertEqual(control.state, .waiting)
+        XCTAssertTrue(machine.reachable, "the phone may come back")
+        control.stop()
+        control.settle()
+        XCTAssertFalse(machine.reachable)
+        control.turnOn()
+        control.settle()
+        XCTAssertTrue(machine.reachable)
+        control.lost()
+        control.settle()
+        XCTAssertFalse(machine.reachable)
+        for _ in 0..<100 {
+            control.turnOn()
+            control.stop()
+        }
+        control.settle()
+        XCTAssertFalse(machine.reachable)
     }
 
     func testStopInTheMiddleOfALongText() {
