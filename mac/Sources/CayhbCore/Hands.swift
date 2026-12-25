@@ -22,6 +22,8 @@ public protocol Machine: AnyObject {
 
     func key(_ code: UInt16, down: Bool, flags: Flags)
     func type(_ units: [UInt16])
+    /// A keystroke that comes with text like the others, but no app does anything with it.
+    func decoy()
     /// Whether a password field has the keyboard.
     var secret: Bool { get }
     /// Whether a menu or a list of suggestions is open, in any app.
@@ -39,7 +41,6 @@ public protocol Machine: AnyObject {
 /// Asks the lock before every single one.
 final class Hands {
     private static let delete: UInt16 = 51
-    private static let f20: UInt16 = 90 // types nothing, and apps do nothing with it
     private static let arrows: ClosedRange<UInt16> = 123...126
     private static let modifiers: [(flag: Flags, code: UInt16)] = [(.shift, 56), (.control, 59), (.option, 58), (.command, 55)]
     private static let atOnce = 40.0 // keystrokes
@@ -134,13 +135,10 @@ final class Hands {
     }
 
     /// Below a password field macOS offers passwords in a list. It may still do so when another field
-    /// has the keyboard, and takes the next key that comes with a character. This one may get lost.
+    /// has the keyboard, and takes the next keystroke that comes with text. This one may get lost.
     private func sendPasswordsAway() {
         guard passwords, !machine.secret, machine.listIsOpen else { return }
-        guard strike({
-            machine.key(Self.f20, down: true, flags: [])
-            machine.key(Self.f20, down: false, flags: [])
-        }) else { return }
+        guard strike({ machine.decoy() }) else { return }
         passwords = false
         rest(Self.leaving)
     }

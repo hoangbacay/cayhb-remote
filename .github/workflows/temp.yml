@@ -1,4 +1,4 @@
-# TEMP: which keystroke the offered passwords may take in place of the text.
+# TEMP: the tests about passwords, again and again.
 name: temp
 on: push
 permissions:
@@ -8,9 +8,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        what: [testTypesAfterAPasswordField, testTypesAPassword]
         machine: [macos-15-intel, macos-15]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 20
+    timeout-minutes: 15
     env:
       CAYHB_LIVE: 1
     steps:
@@ -18,7 +19,11 @@ jobs:
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       - run: |
           swift build --package-path mac --build-tests 2>&1 | grep -a "error\|Complete" | tail -15
       - run: |
-          swift test --skip-build --package-path mac --filter LiveTests/testTempLeaving 2>&1 | grep -a "TEMP\|error:\|passed\|failed"
+          end=$((SECONDS + 100))
+          while [ $SECONDS -lt $end ]; do
+            swift test --skip-build --package-path mac --filter '${{ matrix.what }}$' 2>&1 | grep -a "error:\|passed\|failed" | grep -v "Suite\|0 tests"
+          done

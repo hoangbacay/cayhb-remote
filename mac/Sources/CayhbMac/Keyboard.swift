@@ -6,6 +6,7 @@ import Foundation
 final class Keyboard {
     // Vietnamese input methods watch the key codes. They leave text alone that comes with the space bar's.
     private static let space: CGKeyCode = 49
+    private static let f13: (code: CGKeyCode, character: UInt16) = (105, 0xF710)
 
     private let source = Injected.source()
     private var keys: [UInt16: (code: UInt16, flags: Flags)] = [:] // for each character of the layout
@@ -49,8 +50,14 @@ final class Keyboard {
             }
             return
         }
+        strike(Self.space, with: units)
+    }
+
+    func decoy() { strike(Self.f13.code, with: [Self.f13.character]) }
+
+    private func strike(_ code: CGKeyCode, with units: [UInt16]) {
         for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: source, virtualKey: Self.space, keyDown: down)
+            let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
             event?.flags = []
             event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             Injected.post(event)
