@@ -1,14 +1,16 @@
-// Package passkey checks answers from Face ID keys (WebAuthn, ES256 only).
+// Package passkey checks answers from Face ID and Windows Hello keys (WebAuthn, ES256 and RS256).
 //
 // It follows the verification steps of https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion
 // and uses only Go's own cryptography. Attestation is not asked for: the owner approves each
-// phone in person on the Mac, so the maker of the phone does not matter.
+// device in person on the Mac, so its maker does not matter.
 package passkey
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -16,23 +18,29 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 )
 
 const (
-	flagPresent  = 0x01 // someone touched the phone
-	flagVerified = 0x04 // Face ID, Touch ID or the passcode passed
+	flagPresent  = 0x01 // someone touched the device
+	flagVerified = 0x04 // Face ID, Windows Hello or the passcode passed
 	flagKey      = 0x40 // a new key is included
 	flagExtra    = 0x80 // extension data follows
 
 	fixedSize = 32 + 1 + 4 // site hash, flags, counter
 	modelSize = 16
 	maxKeyID  = 1023
+	rsaSize   = 256 // bytes, 2048 bits
+	rsaPublic = 65537
 )
 
-// An ES256 key always has this exact encoding: a five-entry map, then x and y of 32 bytes.
 var (
-	coseHead = []byte{0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20}
-	coseMid  = []byte{0x22, 0x58, 0x20}
+	// An ES256 key always has this exact encoding: a five-entry map, then x and y of 32 bytes.
+	ecHead = []byte{0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20}
+	ecMid  = []byte{0x22, 0x58, 0x20}
+	// So has an RS256 key of 2048 bits: a four-entry map, the modulus, then the exponent 65537.
+	rsaHead = []byte{0xa4, 0x01, 0x03, 0x03, 0x39, 0x01, 0x00, 0x20, 0x59, 0x01, 0x00}
+	rsaTail = []byte{0x21, 0x43, 0x01, 0x00, 0x01}
 )
 
 // Bytes travels as unpadded base64url in JSON.
@@ -58,13 +66,13 @@ type Site struct {
 	ID     string // the host name alone
 }
 
-// Registration is the phone's answer when it creates a key.
+// Registration is the device's answer when it creates a key.
 type Registration struct {
 	ClientData Bytes `json:"clientData"`
 	AuthData   Bytes `json:"authData"`
 }
 
-// Assertion is the phone's answer when it signs in.
+// Assertion is the device's answer when it signs in.
 type Assertion struct {
 	KeyID      Bytes `json:"keyId"`
 	ClientData Bytes `json:"clientData"`
@@ -88,17 +96,15 @@ func (s Site) Register(r Registration, challenge []byte) (keyID, key []byte, err
 	}
 	keyID, rest = bytes.Clone(rest[:size]), rest[size:]
 
-	x, rest, okHead := cut(rest, coseHead)
-	y, rest, okMid := cut(rest, coseMid)
-	if !okHead || !okMid {
-		return nil, nil, errors.New("passkey: not an ES256 key")
+	key, rest, ok := publicKey(rest)
+	if !ok {
+		return nil, nil, errors.New("passkey: neither an ES256 nor an RS256 key")
 	}
 	if len(rest) != 0 && flags&flagExtra == 0 {
 		return nil, nil, errors.New("passkey: unexpected data after the key")
 	}
-	key = append(append([]byte{4}, x...), y...)
-	if _, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), key); err != nil {
-		return nil, nil, fmt.Errorf("passkey: %w", err)
+	if _, err := parse(key); err != nil {
+		return nil, nil, err
 	}
 	return keyID, key, nil
 }
@@ -115,16 +121,47 @@ func (s Site) Verify(a Assertion, challenge, keyID, key []byte) error {
 	if !bytes.Equal(a.KeyID, keyID) {
 		return errors.New("passkey: another key")
 	}
-	public, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), key)
+	signed, err := parse(key)
 	if err != nil {
-		return fmt.Errorf("passkey: stored key: %w", err)
+		return err
 	}
 	client := sha256.Sum256(a.ClientData)
-	digest := sha256.Sum256(append(bytes.Clone(a.AuthData), client[:]...))
-	if !ecdsa.VerifyASN1(public, digest[:], a.Signature) {
+	if !signed(sha256.Sum256(append(bytes.Clone(a.AuthData), client[:]...)), a.Signature) {
 		return errors.New("passkey: bad signature")
 	}
 	return nil
+}
+
+// publicKey takes the key out of its encoding. What Register returns is 0x04, x and y of an ES256
+// key, or the modulus of an RS256 key. The two differ in length.
+func publicKey(in []byte) (key, rest []byte, ok bool) {
+	if n, rest, ok := cut(in, rsaHead, rsaSize); ok {
+		rest, ok = bytes.CutPrefix(rest, rsaTail)
+		return bytes.Clone(n), rest, ok
+	}
+	x, rest, okHead := cut(in, ecHead, 32)
+	y, rest, okMid := cut(rest, ecMid, 32)
+	return append(append([]byte{4}, x...), y...), rest, okHead && okMid
+}
+
+// parse returns the check of a signature by the given key.
+func parse(key []byte) (signed func(digest [sha256.Size]byte, signature []byte) bool, err error) {
+	if len(key) == rsaSize {
+		if key[0]&0x80 == 0 || key[rsaSize-1]&1 == 0 {
+			return nil, errors.New("passkey: weak RSA key")
+		}
+		public := &rsa.PublicKey{N: new(big.Int).SetBytes(key), E: rsaPublic}
+		return func(digest [sha256.Size]byte, signature []byte) bool {
+			return rsa.VerifyPKCS1v15(public, crypto.SHA256, digest[:], signature) == nil
+		}, nil
+	}
+	public, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), key)
+	if err != nil {
+		return nil, fmt.Errorf("passkey: %w", err)
+	}
+	return func(digest [sha256.Size]byte, signature []byte) bool {
+		return ecdsa.VerifyASN1(public, digest[:], signature)
+	}, nil
 }
 
 // check covers what both answers share and returns the data after the fixed part.
@@ -157,11 +194,11 @@ func (s Site) check(kind string, client, auth, challenge []byte) (flags byte, re
 	return flags, auth[fixedSize:], nil
 }
 
-// cut takes a 32-byte number that follows the given prefix.
-func cut(in, prefix []byte) (number, rest []byte, ok bool) {
+// cut takes a number of the given size that follows the given prefix.
+func cut(in, prefix []byte, size int) (number, rest []byte, ok bool) {
 	in, ok = bytes.CutPrefix(in, prefix)
-	if !ok || len(in) < 32 {
+	if !ok || len(in) < size {
 		return nil, nil, false
 	}
-	return in[:32], in[32:], true
+	return in[:size], in[size:], true
 }

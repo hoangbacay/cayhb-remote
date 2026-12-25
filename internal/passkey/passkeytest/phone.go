@@ -1,11 +1,13 @@
-// Package passkeytest plays an iPhone's Face ID key in tests. The product never imports it.
+// Package passkeytest plays a Face ID or Windows Hello key in tests. The product never imports it.
 package passkeytest
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
@@ -16,7 +18,7 @@ import (
 
 type Phone struct {
 	Site passkey.Site
-	Key  *ecdsa.PrivateKey
+	Key  crypto.Signer
 	ID   []byte
 }
 
@@ -31,6 +33,16 @@ type Answer struct {
 
 func New(site passkey.Site) *Phone {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return phone(site, key, err)
+}
+
+// NewRSA is a PC, whose Windows Hello may know only RSA.
+func NewRSA(site passkey.Site) *Phone {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	return phone(site, key, err)
+}
+
+func phone(site passkey.Site, key crypto.Signer, err error) *Phone {
 	if err != nil {
 		panic(err)
 	}
@@ -48,7 +60,7 @@ func (p *Phone) Sign(challenge []byte, edits ...func(*Answer)) passkey.Assertion
 	client, auth := p.answer("webauthn.get", challenge, edits)
 	hash := sha256.Sum256(client)
 	digest := sha256.Sum256(append(bytes.Clone(auth), hash[:]...))
-	sig, err := ecdsa.SignASN1(rand.Reader, p.Key, digest[:])
+	sig, err := p.Key.Sign(rand.Reader, digest[:], crypto.SHA256)
 	if err != nil {
 		panic(err)
 	}
@@ -66,9 +78,15 @@ func (p *Phone) answer(kind string, challenge []byte, edits []func(*Answer)) (cl
 	}
 	if kind == "webauthn.create" {
 		a.Flags |= 0x40
-		pub, _ := p.Key.PublicKey.Bytes()
-		a.COSE = append([]byte{0xa5, 1, 2, 3, 0x26, 0x20, 1, 0x21, 0x58, 0x20}, pub[1:33]...)
-		a.COSE = append(append(a.COSE, 0x22, 0x58, 0x20), pub[33:]...)
+		switch key := p.Key.Public().(type) {
+		case *ecdsa.PublicKey:
+			pub, _ := key.Bytes()
+			a.COSE = append([]byte{0xa5, 1, 2, 3, 0x26, 0x20, 1, 0x21, 0x58, 0x20}, pub[1:33]...)
+			a.COSE = append(append(a.COSE, 0x22, 0x58, 0x20), pub[33:]...)
+		case *rsa.PublicKey:
+			a.COSE = append([]byte{0xa4, 1, 3, 3, 0x39, 1, 0, 0x20, 0x59, 1, 0}, key.N.Bytes()...)
+			a.COSE = append(a.COSE, 0x21, 0x43, 1, 0, 1)
+		}
 	}
 	for _, edit := range edits {
 		edit(&a)
