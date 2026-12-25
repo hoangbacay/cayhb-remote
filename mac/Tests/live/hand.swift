@@ -25,12 +25,18 @@ func fail(_ message: String) -> Never {
 }
 
 /// Looks again and again for up to five seconds.
-func wait<T>(for what: String, _ look: () -> T?) -> T {
-    for _ in 0..<100 {
-        if let found = look() { return found }
+func look<T>(_ find: () -> T?) -> T? {
+    let end = Date() + 5
+    repeat {
+        if let found = find() { return found }
         usleep(50_000)
-    }
-    fail("not there: \(what)")
+    } while Date() < end
+    return nil
+}
+
+func wait<T>(for what: String, _ find: () -> T?) -> T {
+    guard let found = look(find) else { fail("not there: \(what)") }
+    return found
 }
 
 func press(_ element: AXUIElement) { AXUIElementPerformAction(element, kAXPressAction as CFString) }
@@ -104,8 +110,14 @@ case ("menu", let pid?, let title?):
     let icon = wait(for: "icon in the menu bar") {
         (value(app, "AXExtrasMenuBar") as! AXUIElement?).flatMap { elements($0).first }
     }
-    press(icon)
-    press(wait(for: title) { all(icon).first { texts($0).contains(title) } })
+    for _ in 0..<3 { // a menu that did not open gets another click, as from a person
+        press(icon)
+        if let item = look({ all(icon).first { texts($0).contains(title) } }) {
+            press(item)
+            exit(0)
+        }
+    }
+    fail("not there: \(title)")
 case ("press", let pid?, let title?):
     let app = AXUIElementCreateApplication(Int32(pid)!)
     press(wait(for: title) { elements(app, kAXWindowsAttribute).flatMap(all).first { texts($0).contains(title) } })

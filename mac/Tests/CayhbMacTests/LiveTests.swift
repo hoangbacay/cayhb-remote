@@ -56,21 +56,6 @@ final class LiveTests: XCTestCase {
         pad.notes = []
     }
 
-    // TEMP: a picture of GitHub's Mac when something fails
-    override func record(_ issue: XCTIssue) {
-        super.record(issue)
-        let file = NSTemporaryDirectory() + "fail.jpg"
-        for (tool, arguments) in [("/usr/sbin/screencapture", ["-x", "-t", "jpg", file]), ("/usr/bin/sips", ["-Z", "1000", "-s", "formatOptions", "50", file])] {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: tool)
-            process.arguments = arguments
-            process.standardOutput = FileHandle.nullDevice
-            try? process.run()
-            process.waitUntilExit()
-        }
-        print("SHOT \(name.filter(\.isLetter))-\(issue.sourceCodeContext.location?.lineNumber ?? 0) \((try? Data(contentsOf: URL(fileURLWithPath: file)))?.base64EncodedString() ?? "")")
-    }
-
     // Typing
 
     func testTypesVietnamese() throws {
