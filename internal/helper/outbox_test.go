@@ -36,7 +36,7 @@ func enter(t *testing.T) (g *gate.Gate, token string, phone sink) {
 		t.Fatal(err)
 	}
 	s.Attach()
-	return g, token, sink{newOutbox(), s}
+	return g, token, sink{newOutbox(), s, func(link.Msg) {}}
 }
 
 func TestOnlyTouchesKeepTheSession(t *testing.T) {

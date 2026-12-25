@@ -42,7 +42,7 @@ type helper struct {
 	order   *stream.Order
 
 	mu              sync.Mutex
-	screen, pointer *link.Msg // last known, for a phone that connects later
+	screen, pointer *link.Msg // last known, also from the phone itself
 }
 
 type connection struct {
@@ -161,13 +161,7 @@ func (h *helper) obey(m link.Msg) error {
 			h.log.Print("chủ máy xóa một thiết bị")
 		}
 	case "screen", "pointer":
-		h.mu.Lock()
-		if m.T == "screen" {
-			h.screen = &m
-		} else {
-			h.pointer = &m
-		}
-		h.mu.Unlock()
+		h.keep(m)
 		if p := h.phone(); p != nil {
 			p.Tell(m)
 		}
@@ -175,6 +169,17 @@ func (h *helper) obey(m link.Msg) error {
 		return fmt.Errorf("helper: unknown message %q", m.T)
 	}
 	return nil
+}
+
+// keep is for a phone that connects later.
+func (h *helper) keep(m link.Msg) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if m.T == "screen" {
+		h.screen = &m
+	} else {
+		h.pointer = &m
+	}
 }
 
 func word(err error) string {
@@ -198,7 +203,7 @@ func (h *helper) connect(s *gate.Session, offer string) (string, error) {
 		h.session, h.order = s, &stream.Order{}
 	}
 	var detach func()
-	peer, answer, err := stream.Answer(offer, h.order, sink{h.out, s}, func(on bool) {
+	peer, answer, err := stream.Answer(offer, h.order, sink{h.out, s, h.keep}, func(on bool) {
 		if on {
 			detach = s.Attach()
 			h.log.Print("iPhone đã nối")
@@ -241,11 +246,15 @@ func (h *helper) drop() {
 type sink struct {
 	out     *outbox
 	session *gate.Session
+	place   func(link.Msg) // the phone put the pointer there
 }
 
 func (s sink) Input(in link.Input) {
 	if in.T != "reset" { // which is no touch: the phone is gone
 		s.session.Used()
+	}
+	if in.T == "move" || in.T == "down" || in.T == "up" {
+		s.place(link.Msg{T: "pointer", X: in.X, Y: in.Y})
 	}
 	s.put(link.Msg{T: "input", Input: &in})
 }
