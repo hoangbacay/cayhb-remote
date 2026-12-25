@@ -206,6 +206,52 @@ final class LiveTests: XCTestCase {
         try onWebPages(all, times: 1) { _ in halt(all) }
     }
 
+    // TEMP
+    func testTempRest() throws {
+        var log: [String] = []
+        func state() -> String { "“\(text.string)” marked \(text.markedRange()) selected \(text.selectedRange())" }
+        func watch(_ seconds: Double, until done: () -> Bool = { false }) {
+            let end = Date() + seconds
+            while Date() < end, !done() {
+                if let event = NSApp.nextEvent(matching: .any, until: Date() + 0.01, inMode: .default, dequeue: true) {
+                    let before = text.string
+                    NSApp.sendEvent(event)
+                    if event.type == .keyDown || event.type == .keyUp {
+                        log.append("\(Int(event.timestamp * 1000) % 100000) at \(Int(ProcessInfo.processInfo.systemUptime * 1000) % 100000) \(event.type == .keyDown ? "down" : "up") “\(event.characters ?? "nil")” code \(event.keyCode) | \(before == text.string ? "same" : "changed") \(state())")
+                    }
+                }
+            }
+        }
+        print("TEMP completion \(text.isAutomaticTextCompletionEnabled) spelling \(text.isAutomaticSpellingCorrectionEnabled) replace \(text.isAutomaticTextReplacementEnabled) check \(text.isContinuousSpellCheckingEnabled)")
+        for (name, predicts, after, parts) in [
+            ("half", true, false, ["Tôi ", "đa", "", "ng ", "ở ", "Đà "]), ("half after password", true, true, ["Tôi ", "đa", "", "ng ", "ở ", "Đà "]),
+            ("half, no prediction", false, false, ["Tôi ", "đa", "", "ng ", "ở ", "Đà "]), ("space", true, false, ["Tôi ", "đang", "", " ", "ở ", "Đà "]),
+            ("no rest", true, false, ["Tôi ", "đa", "ng ", "ở ", "Đà "]),
+        ] {
+            if #available(macOS 14, *) { text.inlinePredictionType = predicts ? .default : .no }
+            let all = parts.joined()
+            var bad = 0
+            for round in 1...12 {
+                if after {
+                    Self.window.makeFirstResponder(Self.password)
+                    for word in words("Mat-khau 2027!") { hands.act(Input(t: "text", s: word)) }
+                    watch(0.3)
+                    Self.window.makeFirstResponder(text)
+                }
+                text.string = ""
+                log = []
+                for part in parts {
+                    if part.isEmpty { watch(1); log.append("rested, \(state())") } else { hands.act(Input(t: "text", s: part)); log.append("sent “\(part)” at \(Int(ProcessInfo.processInfo.systemUptime * 1000) % 100000)") }
+                }
+                watch(2) { text.string == all }
+                let right = text.string == all
+                if !right { bad += 1 }
+                if round == 1 || !right { print("TEMP \(name) \(round) \(right ? "right" : "WRONG"):\n" + log.map { "TEMP     " + $0 }.joined(separator: "\n")) }
+            }
+            print("TEMP \(name): \(bad) of 12 wrong")
+        }
+    }
+
     /// Rests now in the middle of a word, now before the space after it.
     private func halt(_ all: String) {
         for (i, word) in words(all).enumerated() {

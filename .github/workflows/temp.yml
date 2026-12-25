@@ -1,0 +1,30 @@
+# TEMP: what macOS does with half a word, and where a click from Safari goes.
+name: temp
+on: push
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+        what: [rest, click]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      CAYHB_LIVE: 1
+      SHOTS: 1
+    steps:
+      - run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - if: ${{ matrix.what == 'rest' }}
+        run: swift test --package-path mac --filter 'LiveTests/(testTempRest|testTypesHalfWords|testErasesWhole)'
+      - if: ${{ matrix.what == 'click' }}
+        run: |
+          mac/build.sh
+          sudo safaridriver --enable
+          node --test-reporter=spec mac/Tests/live/story.mjs
