@@ -22,7 +22,7 @@ Bản thử chạy trên máy ảo Linux, trên Mac ảo của GitHub (Intel và
 | Yêu cầu | Đã thử | Kết quả |
 | --- | --- | --- |
 | 1. Không có mã độc | Đọc hết 16 tệp của hai nhánh cũ. Khóa phiên bản và mã băm của mọi thư viện Go. Quét lỗ hổng đã biết | Không thấy mã lạ. Không có lỗ hổng nào đã biết |
-| 2. Không cho phép thì không vào được, bấm Dừng là dừng | Trọn luồng với ứng dụng thật trên Mac ảo. Chạy riêng: 19 tình huống trên Chromium, dữ liệu ngẫu nhiên vào mọi chỗ người lạ chạm tới được, cố ý làm hỏng 70 chỗ trong phần mạng, 28 chỗ trong trang, 86 chỗ trong lõi ứng dụng Mac | Người lạ không vào được. Bài thử bắt được mọi chỗ hỏng. Sau khi bấm Dừng không còn chữ nào chạy thêm |
+| 2. Không cho phép thì không vào được, bấm Dừng là dừng | Trọn luồng với ứng dụng thật trên Mac ảo. Chạy riêng: 19 tình huống trên Chromium, dữ liệu ngẫu nhiên vào mọi chỗ người lạ chạm tới được, cố ý làm hỏng 70 chỗ trong phần mạng, 28 chỗ trong trang, 90 chỗ trong lõi ứng dụng Mac | Người lạ không vào được. Bài thử bắt được mọi chỗ hỏng. Sau khi bấm Dừng không còn chữ nào chạy thêm |
 | 3. Không lộ dữ liệu | Phần mạng chạy trong hộp cát trên Mac ảo rồi thử đọc tệp khác, chạy chương trình khác, chụp màn hình, gọi ra ngoài. Đọc lại mọi dòng nhật ký | Hệ thống chặn hết. Nhật ký không có màn hình, chữ gõ, mã hay khóa |
 | 4. Dữ liệu máy không lên GitHub | Quét từng lần lưu trước khi đẩy | Các tệp trên nhánh này không có dữ liệu máy |
 | 5. iPhone chỉ cần trình duyệt | Safari trên iPhone giả lập, không cài gì: xin vào, xem màn hình, rê và chạm, chụm để phóng to, xoay ngang, rời trang rồi quay lại | Làm được hết, không phải cài gì |
@@ -32,6 +32,7 @@ Bản thử chạy trên máy ảo Linux, trên Mac ảo của GitHub (Intel và
 
 - **Chạy riêng, phần mạng:** 7% một lõi 2,1 GHz khi truyền hình động 8 Mbps, 23 MB bộ nhớ, 0% khi không có ai. Nối lại 16 lần khi đang truyền hình thì bộ nhớ và số cổng không tăng.
 - **Chạy riêng, phiên bỏ quên:** 10 phút thật không ai chạm iPhone thì phiên tự hết sau 600,2 giây.
+- **Chạy riêng, nhiều từ tới Chrome cùng lúc:** trên trang chậm, cách gõ trước đó sai 7 trong 96 lượt vì macOS chèn thừa dấu chấm. Cách đang dùng đúng cả 96 lượt.
 - **Chạy riêng, cách truyền hình:** trên mạng giả lập 50 ms và 20 Mbps, cách của bản nháp cũ (JPEG chờ từng khung) đạt 9 hình/giây, H.264 đạt 30 hình/giây.
 - **Dựng cho Mac Intel đời cũ:** ứng dụng là bản Intel, chạy từ macOS 13. Mã cũng dịch được bằng Swift 5.9 và 5.10 với bộ thư viện macOS 14, tức bộ công cụ mà macOS 13 cài được.
 - **Lỗi của bản nháp cũ trên `wip/browser-host`:** bấm Dừng không hủy lượt đăng nhập đang xử lý, người lạ khóa được chủ máy, và gõ sai cả 30 câu khi Mac bật Telex. Bản mới viết lại phần này.
