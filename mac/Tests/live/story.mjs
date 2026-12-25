@@ -84,6 +84,7 @@ test('chuột và bàn phím trong Safari tới đúng ô nhập trên Mac', asy
     const { send } = window.wire
     window.wire.send = function (m, sure) { window.temp.push(`${JSON.stringify(m)} at ${Math.round(performance.now())}`); return send.call(this, m, sure) }
   })
+  await safari.front()
   console.log('TEMP before', hand('pointer'), hand('front'))
   shot('truoc-khi-bam')
   field.tell('clear')

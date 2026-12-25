@@ -8,8 +8,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
-        what: [rest, click]
+        os: [macos-15-intel]
+        what: [click]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
