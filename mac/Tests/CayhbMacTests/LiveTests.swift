@@ -248,6 +248,181 @@ final class LiveTests: XCTestCase {
         }
     }
 
+    // TEMP: what macOS asks of a view that takes text as Chrome does.
+    func testAsksAView() throws {
+        let view = Client(frame: NSRect(x: 0, y: 0, width: 800, height: 200))
+        Self.window.contentView!.addSubview(view)
+        defer { view.removeFromSuperview() }
+        let all = try sentences().prefix(3).joined(separator: " ") + " "
+        for delay in [0, 0.005, 0.03] {
+            for pause in [0, 0.1] {
+                view.start(delay: delay)
+                Self.window.makeFirstResponder(view)
+                pump(0.3)
+                for word in words(all) {
+                    hands.act(Input(t: "text", s: word))
+                    if pause > 0 { pump(pause) }
+                }
+                pump(2)
+                let text = view.text as String
+                FileHandle.standardError.write(Data("ASK told after \(Int(delay * 1000)) ms, \(Int(pause * 1000)) ms apart: \(text == all ? "right" : "“\(text)”")\n".utf8))
+                for note in view.notes { FileHandle.standardError.write(Data("  ASKED \(note)\n".utf8)) }
+            }
+        }
+    }
+
+    // TEMP: what a browser makes of keystrokes that follow each other fast.
+    func testCases() throws {
+        let browsers = (ProcessInfo.processInfo.environment["CAYHB_CASES"] ?? "").split(separator: " ").map(String.init)
+        for browser in browsers { try cases(in: browser) }
+    }
+
+    private func cases(in browser: String) throws {
+        let source = Injected.source()
+        func strike(_ text: String, _ code: Int = kVK_Space, _ flags: CGEventFlags = []) {
+            let units = Array(text.utf16)
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down)
+                event?.flags = flags
+                if !units.isEmpty { event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+                Injected.post(event)
+            }
+        }
+        func wait(_ ms: Int) { if ms > 0 { usleep(UInt32(ms) * 1000) } }
+        func lone(_ text: String) -> Bool { text.utf16.count == 1 }
+        func bare(_ text: String) -> String {
+            String(text.map { ["đ": "d", "Đ": "D"][$0] ?? Character(String($0).folding(options: .diacriticInsensitive, locale: nil)) })
+        }
+        let all = try sentences().prefix(3).joined(separator: " ") + " "
+        let parts = words(all)
+
+        /// between says how long to wait between two keystrokes, code and flags what a keystroke looks like.
+        func typed(_ between: @escaping (String, String) -> Int, code: @escaping (String) -> Int = { _ in kVK_Space }, flags: @escaping (String) -> CGEventFlags = { _ in [] }) -> () -> Void {
+            return {
+                var last: String?
+                for part in parts {
+                    if let last { wait(between(last, part)) }
+                    strike(part, code(part), flags(part))
+                    last = part
+                }
+            }
+        }
+        func corrected(_ pause: Int, every: Int = 0) -> () -> Void {
+            return {
+                for word in parts {
+                    let plain = bare(word)
+                    strike(plain)
+                    wait(every)
+                    let same = zip(plain, word).prefix { $0 == $1 }.count
+                    guard same < word.count else { continue }
+                    strike("\u{202F}")
+                    wait(every)
+                    for _ in 0...(word.count - same) {
+                        strike("", kVK_Delete)
+                        wait(every)
+                    }
+                    wait(pause)
+                    strike(String(word.dropFirst(same)))
+                    wait(every)
+                }
+            }
+        }
+        let rows = ["dòng một", "dòng hai", "không ?", "tổng 12", "đường Nguyễn Huệ.", "xong !"]
+        func lines(_ pause: Int) -> () -> Void {
+            return {
+                for row in rows {
+                    for part in self.words(row) { strike(part) }
+                    wait(pause)
+                    strike("", kVK_Return)
+                }
+            }
+        }
+        func arrows(_ pause: Int) -> () -> Void {
+            return {
+                for _ in 0..<5 {
+                    strike("abcd")
+                    for _ in 0..<2 { strike("", kVK_LeftArrow, [.maskNumericPad, .maskSecondaryFn]) }
+                    wait(pause)
+                    strike("XY")
+                    for _ in 0..<2 { strike("", kVK_RightArrow, [.maskNumericPad, .maskSecondaryFn]) }
+                    wait(pause)
+                    strike("- ")
+                }
+            }
+        }
+        let secret = "Mat-khau 2027!"
+        typealias Case = (name: String, kind: String, busy: Int, want: String, show: Bool, go: () -> Void)
+        var list: [Case] = []
+        func add(_ name: String, in kind: String = "textarea", busy: Int = 0, want: String? = nil, show: Bool = false, _ go: @escaping () -> Void) {
+            list.append((name, kind, busy, want ?? all, show, go))
+        }
+        let whole = browser == "com.google.Chrome"
+        add("all at once", show: true, typed({ _, _ in 0 }))
+        add("letter by letter at once") { for character in all { strike(String(character)) } }
+        add("long keystrokes at once") { for units in keystrokes(all) { strike(String(decoding: units, as: UTF16.self)) } }
+        add("corrected at once", show: true, corrected(0))
+        add("Return at once", want: rows.map { $0 + "\n" }.joined(), show: true, lines(0))
+        add("arrows at once", want: String(repeating: "abXYcd- ", count: 5), arrows(0))
+        add("password at once", in: "password", want: secret, show: true) { for part in self.words(secret) { strike(part) } }
+        add("password, 100 ms", in: "password", want: secret) { for part in self.words(secret) { strike(part); wait(100) } }
+        add("password letter by letter", in: "password", want: secret) { for character in secret { strike(String(character)) } }
+        add("input at once", in: "input", typed({ _, _ in 0 }))
+        add("div at once", in: "div", typed({ _, _ in 0 }))
+        add("div corrected at once", in: "div", corrected(0))
+        for busy in [50, 150] {
+            add("100 ms, page busy \(busy) ms", busy: busy, typed({ _, _ in 100 }))
+            add("corrected, 100 ms, page busy \(busy) ms", busy: busy, corrected(100))
+        }
+        if whole {
+            for ms in [2, 5, 10, 20, 40, 60, 80] { add("\(ms) ms between all", typed({ _, _ in ms })) }
+            for ms in [5, 10, 20, 40, 80] {
+                add("\(ms) ms before a lone one", typed({ last, next in lone(next) && !lone(last) ? ms : 0 }))
+                add("\(ms) ms after a lone one", typed({ last, next in lone(last) && !lone(next) ? ms : 0 }))
+                add("\(ms) ms before and after", typed({ last, next in lone(last) != lone(next) ? ms : 0 }))
+                add("corrected, \(ms) ms before the text", corrected(ms))
+                add("corrected, \(ms) ms between all", corrected(0, every: ms))
+                add("Return after \(ms) ms", want: rows.map { $0 + "\n" }.joined(), lines(ms))
+                add("arrows, \(ms) ms before the text", want: String(repeating: "abXYcd- ", count: 5), arrows(ms))
+            }
+            add("lone ones with key 10", show: true, typed({ _, _ in 0 }, code: { lone($0) ? 10 : kVK_Space }))
+            add("long ones with key 10", typed({ _, _ in 0 }, code: { lone($0) ? kVK_Space : 10 }))
+            add("all with key 10", typed({ _, _ in 0 }, code: { _ in 10 }))
+            add("lone ones with fn", typed({ _, _ in 0 }, flags: { lone($0) ? .maskSecondaryFn : [] }))
+            add("lone ones with option", typed({ _, _ in 0 }, flags: { lone($0) ? .maskAlternate : [] }))
+        }
+
+        try open(URL(string: "http://127.0.0.1:9876/")!, in: browser, whole ? chrome() : [])
+        func title(_ n: Int, _ state: String) -> Bool { window("Cases #\(n) \(state)") != nil }
+        func tell(_ n: Int, _ c: Case) throws {
+            let curl = Process()
+            curl.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
+            let data = try JSONSerialization.data(withJSONObject: ["n": n, "browser": browser, "name": c.name, "kind": c.kind, "busy": c.busy, "want": c.want, "show": c.show] as [String: Any])
+            curl.arguments = ["-s", "-o", "/dev/null", "--data-binary", String(decoding: data, as: UTF8.self), "http://127.0.0.1:9876/case"]
+            try curl.run()
+            curl.waitUntilExit()
+        }
+        var n = 0
+        for round in 1...3 {
+            for c in list {
+                n += 1
+                var c = c
+                if round > 1 { c.show = false }
+                try tell(n, c)
+                pump(60) { title(n, "ready") }
+                guard title(n, "ready") else { return XCTFail("\(browser): case \(n) never began") }
+                if n == 1 {
+                    let frame = try XCTUnwrap(window("Cases #1")?.frame)
+                    let screen = CGDisplayBounds(CGMainDisplayID())
+                    click(x: frame.midX / screen.width, y: frame.midY / screen.height)
+                    pump(0.5)
+                }
+                pump(0.05)
+                c.go()
+                pump(60) { title(n, "done") }
+            }
+        }
+    }
+
     // The Mac's own Vietnamese input method
 
     func testTypesWhileTelexIsOn() throws {
@@ -579,4 +754,75 @@ private final class Shared<T> {
     init(_ value: T) { held = value }
     var value: T { lock.lock(); defer { lock.unlock() }; return held }
     func change(_ body: (inout T) -> Void) { lock.lock(); defer { lock.unlock() }; body(&held) }
+}
+
+/// TEMP: takes text as Chrome does: collects what macOS inserts while a key goes down, and tells macOS
+/// a little later what stands in the field.
+private final class Client: NSView, NSTextInputClient {
+    private(set) var notes: [String] = []
+    private(set) var text = NSMutableString()
+    private var caret = 0
+    private var known: (text: NSString, caret: Int) = ("", 0)
+    private var inserted = ""
+    private var handling = false
+    private var depth = 0
+    private var delay = 0.0
+    private var began = Date()
+
+    func start(delay: Double) {
+        self.delay = delay
+        text = NSMutableString()
+        caret = 0
+        known = ("", 0)
+        notes = []
+        began = Date()
+    }
+
+    private func note(_ what: String) {
+        notes.append("\(Int(Date().timeIntervalSince(began) * 1000)) \(String(repeating: ">", count: depth)) \(what)")
+    }
+
+    private func commit(_ new: String, _ range: NSRange) {
+        let place = range.location == NSNotFound ? NSRange(location: caret, length: 0) : NSIntersectionRange(range, NSRange(location: 0, length: text.length))
+        text.replaceCharacters(in: place, with: new)
+        caret = place.location + (new as NSString).length
+        let now = (text.copy() as! NSString, caret)
+        if delay == 0 { known = now } else { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.known = now } }
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func keyDown(with event: NSEvent) {
+        depth += 1
+        note("down “\(event.characters ?? "")” \(event.keyCode)")
+        handling = true
+        inserted = ""
+        interpretKeyEvents([event])
+        handling = false
+        if !inserted.isEmpty { commit(inserted, NSRange(location: NSNotFound, length: 0)) }
+        note("done “\(inserted)”")
+        depth -= 1
+    }
+    func insertText(_ string: Any, replacementRange: NSRange) {
+        let new = (string as? NSAttributedString)?.string ?? string as? String ?? ""
+        note("insertText “\(new)” \(replacementRange.location == NSNotFound ? "nowhere" : "\(replacementRange)")\(handling ? "" : " late")")
+        if handling, replacementRange.location == NSNotFound { inserted += new } else { commit(new, replacementRange) }
+    }
+    override func doCommand(by selector: Selector) { note("command \(selector)") }
+    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) { note("setMarkedText \(string)") }
+    func unmarkText() { note("unmarkText") }
+    func selectedRange() -> NSRange {
+        note("selectedRange \(known.caret)")
+        return NSRange(location: known.caret, length: 0)
+    }
+    func markedRange() -> NSRange { NSRange(location: NSNotFound, length: 0) }
+    func hasMarkedText() -> Bool { false }
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
+        let place = NSIntersectionRange(range, NSRange(location: 0, length: known.text.length))
+        note("text at \(range)")
+        actualRange?.pointee = place
+        return place.length == 0 ? nil : NSAttributedString(string: known.text.substring(with: place))
+    }
+    func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect { .zero }
+    func characterIndex(for point: NSPoint) -> Int { 0 }
 }
