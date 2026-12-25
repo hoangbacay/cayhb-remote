@@ -187,8 +187,39 @@ final class LiveTests: XCTestCase {
     }
 
     private func typesOnWebPages() throws {
-        try typesOnAPage(in: "com.apple.Safari", [])
-        try typesOnAPage(in: "com.google.Chrome", chrome())
+        let all = try sentences().prefix(10).joined(separator: " ")
+        try onWebPages(all, times: 3) { round in
+            switch round % 3 {
+            case 1: for word in words(all) { hands.act(Input(t: "text", s: word)) }
+            case 2: for piece in pieces(all) { hands.act(Input(t: "text", s: piece)) }
+            default: correct(all)
+            }
+        }
+    }
+
+    /// On a PC a word goes out unfinished when the person rests for a second.
+    func testTypesHalfWords() throws {
+        let all = try sentences().prefix(4).joined(separator: " ")
+        halt(all)
+        pump(5) { text.string == all }
+        XCTAssertEqual(text.string, all)
+        try onWebPages(all, times: 1) { _ in halt(all) }
+    }
+
+    /// Rests now in the middle of a word, now before the space after it.
+    private func halt(_ all: String) {
+        for (i, word) in words(all).enumerated() {
+            let end = [1: max(word.count / 2, 1), 3: max(word.count - 1, 1)][i % 4] ?? word.count
+            hands.act(Input(t: "text", s: String(word.prefix(end))))
+            guard end < word.count else { continue }
+            pump(1)
+            hands.act(Input(t: "text", s: String(word.dropFirst(end))))
+        }
+    }
+
+    private func onWebPages(_ all: String, times: Int, type: (Int) -> Void) throws {
+        try onAPage(in: "com.apple.Safari", [], all, times: times, type: type)
+        try onAPage(in: "com.google.Chrome", chrome(), all, times: times, type: type)
     }
 
     private func chrome() -> [String] {
@@ -196,10 +227,9 @@ final class LiveTests: XCTestCase {
         return ["--user-data-dir=\(folder)", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain"]
     }
 
-    /// Three times into each kind of field: word by word, in long pieces, and with words corrected.
-    /// The page says in its title how often the whole text was there.
-    private func typesOnAPage(in browser: String, _ arguments: [String]) throws {
-        let all = try sentences().prefix(10).joined(separator: " ")
+    /// So many times into each of three kinds of field. The page says in its title how often the
+    /// whole text was there.
+    private func onAPage(in browser: String, _ arguments: [String], _ all: String, times: Int, type: (Int) -> Void) throws {
         let name = "Page \(UUID().uuidString.prefix(8))"
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).html")
         let known = String(decoding: try JSONEncoder().encode([name, all]), as: UTF8.self)
@@ -213,7 +243,7 @@ final class LiveTests: XCTestCase {
             let last
             const text = () => (field.value ?? field.innerText).replaceAll('\\u00a0', ' ')
             function next() {
-              field = document.createElement(['textarea', 'input', 'div', 'p'][Math.floor(right / 3)])
+              field = document.createElement(['textarea', 'input', 'div', 'p'][Math.floor(right / \(times))])
               if (field.tagName === 'DIV') field.contentEditable = true
               field.oninput = () => { if (text() === all) { right++; next() } }
               document.body.replaceChildren(field)
@@ -243,12 +273,8 @@ final class LiveTests: XCTestCase {
             pump(1) { window(name)?.title.contains("0 right") == true }
             return window(name)?.title.contains("0 right") == true
         }
-        for round in 1...9 {
-            switch round % 3 {
-            case 1: for word in words(all) { hands.act(Input(t: "text", s: word)) }
-            case 2: for piece in pieces(all) { hands.act(Input(t: "text", s: piece)) }
-            default: correct(all)
-            }
+        for round in 1...3 * times {
+            type(round)
             pump(20) { window(name)?.title.contains("\(round) right") == true }
             guard let title = window(name)?.title, title.contains("\(round) right") else {
                 return XCTFail("\(browser), round \(round): \(window(name)?.title ?? "no window")")

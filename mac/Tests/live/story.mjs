@@ -1,12 +1,12 @@
 // The whole way on a real Mac: the real app, its real menu and windows, a real text field, and Safari
-// on the same Mac as the phone. It takes over the screen and the keyboard, so it runs only on
+// on the same Mac as the device far away. It has a mouse, so the page takes it for a PC. It takes over the screen and the keyboard, so it runs only on
 // GitHub's Macs.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { begin, end, Field, hand, pause, Safari, sentences, shot, site, start, until } from './tools.mjs'
+import { BACKSPACE, begin, end, ENTER, Field, hand, LEFT, pause, Safari, sentences, shot, site, start, until } from './tools.mjs'
 
 let app, field
 const safari = new Safari()
@@ -19,7 +19,7 @@ async function ask() {
   const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
   shot('ma')
   await safari.enter(code)
-  await until('the question', () => hand('texts', app.pid).includes('“iPhone” muốn điều khiển máy này'))
+  await until('the question', () => hand('texts', app.pid).includes('“PC” muốn điều khiển máy này'))
   return safari.digits()
 }
 
@@ -72,8 +72,25 @@ test('Safari thấy đúng màn hình của Mac', async () => {
     throw e
   })
   console.log('colours in Safari:', JSON.stringify(seen))
-  assert.match(hand('texts', app.pid), /“iPhone” đang điều khiển máy này/)
+  assert.match(hand('texts', app.pid), /“PC” đang điều khiển máy này/)
   shot('dieu-khien')
+})
+
+test('chuột và bàn phím trong Safari tới đúng ô nhập trên Mac', async () => {
+  const { field: [x, y], screen: [w, h] } = await field.ask('where')
+  field.tell('clear')
+  await safari.click(await safari.run((x, y) => {
+    const { left, top, width, height } = document.querySelector('video').getBoundingClientRect()
+    return [Math.round(left + x * width), Math.round(top + y * height)]
+  }, x / (w - 1), y / (h - 1)))
+  await until('the field is in front', async () => (await field.ask('where')).active)
+  await safari.press('x', 'i', 'n', ' ', 'c', 'h', 'a', 'o')
+  await until('the text, the last word after a rest', () => field.text === 'xin chao')
+  await safari.press(BACKSPACE, BACKSPACE, 'à', 'o', ENTER)
+  await until('the correction and Return', () => field.text === 'xin chào\n')
+  await safari.press(LEFT, BACKSPACE)
+  await until('an arrow and Delete', () => field.text === 'xin chà\n')
+  shot('chuot')
 })
 
 test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {

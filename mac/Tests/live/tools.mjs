@@ -75,6 +75,11 @@ export class Field {
   }
 }
 
+// Keys that write nothing, as Safari's remote control calls them.
+export const BACKSPACE = '\ue003'
+export const ENTER = '\ue007'
+export const LEFT = '\ue012'
+
 // Safari, told what to do over its own remote control.
 export class Safari {
   async open() {
@@ -96,6 +101,18 @@ export class Safari {
   }
   act(action, sure) {
     return this.run((action, sure) => window.wire.send(action, sure ?? undefined), action, sure)
+  }
+  // A click of a mouse at this place of the page.
+  click([x, y]) {
+    return this.#do({ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [
+      { type: 'pointerMove', duration: 0, origin: 'viewport', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 },
+    ] })
+  }
+  press(...keys) {
+    return this.#do({ type: 'key', id: 'keyboard', actions: keys.flatMap(value => [{ type: 'keyDown', value }, { type: 'keyUp', value }]) })
+  }
+  #do(...actions) {
+    return this.#send('POST', `${this.path}/actions`, { actions })
   }
   async #send(method, path, body) {
     const reply = await fetch(`http://localhost:4444${path}`, { method, body: body && JSON.stringify(body) })
