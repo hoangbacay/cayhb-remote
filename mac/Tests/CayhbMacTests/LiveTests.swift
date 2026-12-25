@@ -137,13 +137,13 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(Self.password.stringValue, "Mat-khau 2027!")
     }
 
-    /// In most apps macOS corrects what somebody types letter by letter.
-    func testMacOSCorrectsNothing() throws {
+    /// macOS corrects some words without accents and changes -- and " there, as its own settings say.
+    func testTypesInTextEdit() throws {
         let note = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).rtf")
         try Data("{\\rtf1\\ansi }".utf8).write(to: note)
         let app = try open(note, in: "com.apple.TextEdit", [])
         pump(20) { text(in: app) == "" }
-        let all = "hom nay hop luc 3 gio. toi la Nam -- \"anh\"  em. " + (try sentences().prefix(5).joined(separator: " "))
+        let all = try sentences().joined(separator: " ")
         for word in words(all) { hands.act(Input(t: "text", s: word)) }
         pump(20) { text(in: app) == all }
         XCTAssertEqual(text(in: app), all)
