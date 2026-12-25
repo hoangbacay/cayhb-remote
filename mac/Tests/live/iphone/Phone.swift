@@ -10,6 +10,7 @@ final class Phone: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
+        safari.activate()
     }
 
     @discardableResult private func mac(_ question: String) -> String {
@@ -43,29 +44,49 @@ final class Phone: XCTestCase {
     }
 
     private func until(_ what: String, _ check: () -> Bool, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<100 {
+        let end = Date() + 30
+        repeat {
             if check() { return }
             usleep(100_000)
-        }
+        } while Date() < end
         mac("shot \(what.replacingOccurrences(of: " ", with: "-"))")
+        mac("say never happened: \(what), Mac “\(mac("text"))”, phone “\(field.exists ? field.value ?? "" : "")”")
         XCTFail("never happened: \(what)", file: file, line: line)
     }
 
+    /// The keys that have a word on them have it in the language of the keyboard.
+    private func key(_ names: String...) -> XCUIElement {
+        let named = NSPredicate(format: "identifier IN %@ OR label IN %@", names as NSArray, names as NSArray)
+        return keyboard.descendants(matching: .any).matching(named).firstMatch
+    }
+    private var send: XCUIElement { key("Send", "send", "Gửi", "gửi", "Return", "return") }
+
     /// Taps the keys for these characters. `<` is the key that deletes.
     private func type(_ keys: String) {
-        for key in keys {
-            switch key {
-            case " ": keyboard.keys["space"].tap()
-            case "<": keyboard.keys["delete"].tap()
-            case _ where key.isUppercase:
-                keyboard.buttons["shift"].tap()
-                keyboard.keys[String(key)].tap()
-            case _ where key.isLetter: keyboard.keys[String(key)].tap()
+        for character in keys {
+            switch character {
+            case " ": key("space", "dấu cách", "Dấu cách").tap()
+            case "<": key("delete", "Delete", "xóa", "Xóa", "xoá", "Xoá").tap()
+            case _ where character.isUppercase:
+                key("shift", "Shift").tap()
+                keyboard.keys[String(character)].tap()
+            case _ where character.isLetter: keyboard.keys[String(character)].tap()
             default:
-                if !keyboard.keys[String(key)].exists { keyboard.keys["more"].tap() }
-                keyboard.keys[String(key)].tap()
+                if !keyboard.keys[String(character)].exists { key("more", "numbers", "số").tap() }
+                keyboard.keys[String(character)].tap()
             }
         }
+    }
+
+    /// Starts anew on the phone and on the Mac.
+    private func empty() {
+        if !keyboard.exists { field.tap() }
+        see(keyboard)
+        mac("clear")
+        send.tap()
+        until("Return on the Mac", { mac("text").hasSuffix("\n") })
+        mac("clear")
+        until("nothing on the Mac", { mac("text").isEmpty })
     }
 
     /// Enters the code of the Mac. Returns the six digits for its owner.
@@ -80,27 +101,15 @@ final class Phone: XCTestCase {
         return digits.label
     }
 
-    /// Counts the pixels on this screen that have the colours of the patches on the Mac's screen.
-    private func patches() -> [Int] {
-        let (width, height) = (390, 844)
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        pixels.withUnsafeMutableBytes {
-            let context = CGContext(
-                data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            context.draw(XCUIScreen.main.screenshot().image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
-        }
-        return [[208, 32, 32], [32, 160, 32], [32, 64, 208]].map { color in
-            stride(from: 0, to: pixels.count, by: 4).filter { i in (0..<3).allSatisfy { abs(Int(pixels[i + $0]) - color[$0]) < 40 } }.count
-        }
-    }
+    private var patches: [Int] { mac("picture").split(separator: " ").compactMap { Int($0) } }
+    private func seesTheMac() { until("the picture of the Mac", { patches.count == 3 && patches.allSatisfy { $0 > 40 } }) }
 
     func test1IsLetInForOnce() {
         safari.open(URL(string: "https://localhost:8443")!)
         mac("menu Bật điều khiển từ xa")
         mac("once \(enterCode())")
         see(field)
-        until("the picture of the Mac", { patches().allSatisfy { $0 > 40 } })
+        seesTheMac()
         mac("shot thay-mac")
     }
 
@@ -124,13 +133,25 @@ final class Phone: XCTestCase {
         until("the field is in front", { mac("active") == "true" })
     }
 
-    func test3TypesVietnamese() {
+    func test3TwoFingersZoomThePictureAndNotThePage() {
+        let (place, before) = (field.frame, patches)
+        page.pinch(withScale: 2, velocity: 2)
+        mac("shot phong-to")
+        until("the picture is larger", { patches[1] > before[1] * 2 })
+        XCTAssertEqual(field.frame, place)
+        page.pinch(withScale: 0.3, velocity: -2)
+        until("the picture is as before", { abs(patches[1] - before[1]) < 60 })
+        XCTAssertEqual(field.frame, place)
+    }
+
+    func test4TypesVietnamese() {
         mac("clear")
         field.tap()
         see(keyboard)
         let introduction = safari.buttons["Continue"]
         if introduction.exists { introduction.tap() }
         mac("shot ban-phim")
+        mac("say \(keyboard.debugDescription)")
         var want = ""
         for number in [0, 14, 29] {
             let sentence = mac("sentence \(number)") + " "
@@ -142,8 +163,8 @@ final class Phone: XCTestCase {
         mac("shot tieng-viet")
     }
 
-    func test4CorrectsFinishedWords() {
-        mac("clear")
+    func test5CorrectsFinishedWords() {
+        empty()
         type("vieet <j ")
         type("nam <<f ")
         type("tieengs< tieengs ")
@@ -153,7 +174,8 @@ final class Phone: XCTestCase {
         mac("say \(mac("text"))")
     }
 
-    func test5LiesSideways() {
+    func test6LiesSideways() {
+        empty()
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
         mac("shot ngang")
@@ -162,27 +184,25 @@ final class Phone: XCTestCase {
         mac("shot ngang-ban-phim")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
-        until("the picture of the Mac", { patches().allSatisfy { $0 > 40 } })
+        seesTheMac()
         mac("shot doc")
     }
 
-    func test6GoesAwayAndComesBack() {
-        mac("clear")
-        keyboard.buttons["send"].tap()
-        mac("clear")
+    func test7GoesAwayAndComesBack() {
+        empty()
         type("mootj hai")
         XCUIDevice.shared.press(.home)
         until("the last word on the Mac", { mac("text") == "một hai" })
         sleep(4)
         safari.activate()
-        until("the picture of the Mac", { patches().allSatisfy { $0 > 40 } })
+        seesTheMac()
         field.tap()
         type(" ba ")
         until("the text goes on", { mac("text") == "một hai ba " })
         mac("shot quay-lai")
     }
 
-    func test7IsRememberedByFaceID() {
+    func test8IsRememberedByFaceID() {
         page.buttons["Thoát"].tap()
         mac("keep \(enterCode())")
         let make = page.buttons["Tạo khóa Face ID"]
@@ -210,7 +230,7 @@ final class Phone: XCTestCase {
         see(field)
     }
 
-    func test8StopOnTheMac() {
+    func test9StopOnTheMac() {
         mac("press Dừng")
         see(page.staticTexts["MacBook đang tắt truy cập từ xa"])
         mac("shot dung")
