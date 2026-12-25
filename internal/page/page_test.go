@@ -370,6 +370,22 @@ func TestComingBack(t *testing.T) {
 	}
 }
 
+// A PC whose Windows Hello knows only RSA. Its key is larger, also in the list of devices.
+func TestComingBackWithWindowsHello(t *testing.T) {
+	w := open(t)
+	w.gate.Access(true, 1)
+	pc := passkeytest.NewRSA(site)
+	cookie, _ := w.remember(pc)
+	if status, out, _ := w.login(pc, cookie); status != 200 || out["token"] == nil {
+		t.Fatalf("login: %d %v", status, out)
+	}
+	thief := passkeytest.NewRSA(site)
+	thief.ID = pc.ID
+	if status, out, _ := w.login(thief, cookie); status == 200 {
+		t.Fatalf("somebody else's key came in: %v", out)
+	}
+}
+
 func TestBusyWithAnotherDevice(t *testing.T) {
 	w := open(t)
 	w.gate.Access(true, 1)

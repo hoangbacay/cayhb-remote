@@ -2,8 +2,13 @@ package passkey_test
 
 import (
 	"bytes"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/hoangbacay/cayhb-remote/internal/passkey"
@@ -12,8 +17,19 @@ import (
 
 var site = passkey.Site{Origin: "https://mac.example.ts.net", ID: "mac.example.ts.net"}
 
-func TestRegisterThenVerify(t *testing.T) {
-	p, challenge := passkeytest.New(site), []byte("0123456789abcdef0123456789abcdef")
+// Every test of answers runs with the key of an iPhone and with one that only old Windows Hello makes.
+var kinds = map[string]func(passkey.Site) *passkeytest.Phone{"ES256": passkeytest.New, "RS256": passkeytest.NewRSA}
+
+func each(t *testing.T, test func(*testing.T, *passkeytest.Phone)) {
+	for name, make := range kinds {
+		t.Run(name, func(t *testing.T) { test(t, make(site)) })
+	}
+}
+
+func TestRegisterThenVerify(t *testing.T) { each(t, registerThenVerify) }
+
+func registerThenVerify(t *testing.T, p *passkeytest.Phone) {
+	challenge := []byte("0123456789abcdef0123456789abcdef")
 	keyID, key, err := site.Register(p.Register(challenge), challenge)
 	if err != nil {
 		t.Fatal(err)
@@ -42,8 +58,10 @@ var badAnswers = map[string]func(*passkeytest.Answer){
 	"unexplained extra data": func(a *passkeytest.Answer) { a.Extra = []byte{1} },
 }
 
-func TestRegisterRefuses(t *testing.T) {
-	p, challenge := passkeytest.New(site), []byte("0123456789abcdef0123456789abcdef")
+func TestRegisterRefuses(t *testing.T) { each(t, registerRefuses) }
+
+func registerRefuses(t *testing.T, p *passkeytest.Phone) {
+	challenge := []byte("0123456789abcdef0123456789abcdef")
 	bad := map[string]passkey.Registration{"empty": {}}
 	for name, edit := range badAnswers {
 		bad[name] = p.Register(challenge, edit)
@@ -54,9 +72,9 @@ func TestRegisterRefuses(t *testing.T) {
 	}())
 	bad["no key inside"] = p.Register(challenge, func(a *passkeytest.Answer) { a.COSE = nil })
 	bad["flag without key"] = p.Register(challenge, func(a *passkeytest.Answer) { a.Flags &^= 0x40 })
-	bad["RSA key"] = p.Register(challenge, func(a *passkeytest.Answer) { a.COSE[4] = 0x39 })
+	bad["another algorithm"] = p.Register(challenge, func(a *passkeytest.Answer) { a.COSE[4] ^= 1 })
 	bad["key cut short"] = p.Register(challenge, func(a *passkeytest.Answer) { a.COSE = a.COSE[:len(a.COSE)-1] })
-	bad["point not on the curve"] = p.Register(challenge, func(a *passkeytest.Answer) { a.COSE[len(a.COSE)-1] ^= 1 })
+	bad["point not on the curve, or another exponent"] = p.Register(challenge, func(a *passkeytest.Answer) { a.COSE[len(a.COSE)-1] ^= 1 })
 	for name, r := range bad {
 		if _, _, err := site.Register(r, challenge); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -70,8 +88,50 @@ func TestRegisterRefuses(t *testing.T) {
 	}
 }
 
-func TestVerifyRefuses(t *testing.T) {
-	p, challenge := passkeytest.New(site), []byte("0123456789abcdef0123456789abcdef")
+// The number that an RSA key stands on has 2048 bits, no fewer, and is odd.
+func TestRegisterRefusesWeakRSA(t *testing.T) {
+	p, challenge := passkeytest.NewRSA(site), []byte("0123456789abcdef0123456789abcdef")
+	const first = 11 // byte of the number
+	for name, edit := range map[string]func(*passkeytest.Answer){
+		"2047 bits": func(a *passkeytest.Answer) { a.COSE[first] &= 0x7f },
+		"even":      func(a *passkeytest.Answer) { a.COSE[first+255] &^= 1 },
+		"1024 bits": func(a *passkeytest.Answer) {
+			a.COSE = slices.Concat(a.COSE[:first-2], []byte{0, 0x80}, a.COSE[first+128:])
+		},
+		"exponent 3": func(a *passkeytest.Answer) { a.COSE = append(a.COSE[:first+256], 0x21, 0x41, 3) },
+	} {
+		if _, _, err := site.Register(p.Register(challenge, edit), challenge); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// Another way to sign with the same RSA key is not the one that was agreed on.
+func TestVerifyRefusesOtherRSASignatures(t *testing.T) {
+	p, challenge := passkeytest.NewRSA(site), []byte("0123456789abcdef0123456789abcdef")
+	keyID, key, err := site.Register(p.Register(challenge), challenge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := sha256.Sum256(p.Sign(challenge).ClientData)
+	for name, options := range map[string]crypto.SignerOpts{
+		"PSS": &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash, Hash: crypto.SHA256}, "no hash named": crypto.Hash(0),
+	} {
+		a := p.Sign(challenge)
+		digest := sha256.Sum256(append(bytes.Clone(a.AuthData), client[:]...))
+		if a.Signature, err = p.Key.Sign(rand.Reader, digest[:], options); err != nil {
+			t.Fatal(err)
+		}
+		if err := site.Verify(a, challenge, keyID, key); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestVerifyRefuses(t *testing.T) { each(t, verifyRefuses) }
+
+func verifyRefuses(t *testing.T, p *passkeytest.Phone) {
+	challenge := []byte("0123456789abcdef0123456789abcdef")
 	keyID, key, err := site.Register(p.Register(challenge), challenge)
 	if err != nil {
 		t.Fatal(err)
@@ -80,8 +140,11 @@ func TestVerifyRefuses(t *testing.T) {
 	for name, edit := range badAnswers {
 		bad[name] = p.Sign(challenge, edit)
 	}
-	other := passkeytest.New(site)
-	bad["another phone's key"] = other.Sign(challenge)
+	for name, make := range kinds {
+		other := make(site)
+		other.ID = p.ID
+		bad["another device's key, "+name] = other.Sign(challenge)
+	}
 	wrongID := p.Sign(challenge)
 	wrongID.KeyID = []byte("someone else")
 	bad["another key ID"] = wrongID
@@ -103,7 +166,7 @@ func TestVerifyRefuses(t *testing.T) {
 	if err := site.Verify(p.Sign(nil), nil, keyID, key); err == nil {
 		t.Error("an empty challenge must never pass")
 	}
-	if err := site.Verify(p.Sign(challenge), challenge, keyID, key[:64]); err == nil {
+	if err := site.Verify(p.Sign(challenge), challenge, keyID, key[:len(key)-1]); err == nil {
 		t.Error("a damaged stored key must never pass")
 	}
 }
