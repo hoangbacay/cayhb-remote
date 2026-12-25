@@ -1,16 +1,12 @@
-# TEMP: another key code for text while a list is open.
+# TEMP: which keystrokes reach a password field while macOS offers its passwords.
 name: temp
 on: push
 permissions:
   contents: read
 jobs:
   look:
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [few, all]
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       CAYHB_LIVE: 1
     steps:
@@ -18,35 +14,8 @@ jobs:
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
-          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       - run: swift build --package-path mac --build-tests 2>&1 | tail -5
-      - if: ${{ matrix.what == 'few' }}
-        run: |
-          try() { echo "WAY code ${CAYHB_TEMP_CODE:-as the app chooses}: $1"; swift test --skip-build --package-path mac --filter "LiveTests/$1" 2>&1 | grep -a "TEMP\|offered\|error:\|passed\|failed" | grep -v Suite; }
-          for i in 1 2 3; do
-            CAYHB_TEMP_CODE=49 try testTypesAPasswordAfterARest
-            try testTypesAPasswordAfterARest
-            CAYHB_TEMP_CODE=42 try testTypesAPasswordAfterARest
+      - run: |
+          for ways in "n+n" "n+X" "n+khau" "space+X" "space+space" "space" "n" "nobody n+X" "a+X" "shift, X" "real" "n, X quickly" "n, X later" "real" "n+n" "space+space" "real;real;real;space+X;real;n+X;real"; do
+            CAYHB_TEMP_WAY="$ways" swift test --skip-build --package-path mac --filter 'LiveTests/testTempWays' 2>&1 | grep -a "TEMP\|error:"
           done
-          try testTempCost
-          CAYHB_TEMP_CODE=49 try testTempLogin
-          try testTempLogin
-          try '(testTypesAPassword|testTypesHalfWords)'
-      - if: ${{ matrix.what == 'all' }}
-        run: |
-            git init -q "$RUNNER_TEMP/openkey"
-            cd "$RUNNER_TEMP/openkey"
-            git fetch -q --depth 1 https://github.com/tuyenvm/openkey 89c2fd3bf258562f2349f89b49d81e2f140c3fc3
-            git checkout -q FETCH_HEAD
-            xcodebuild -quiet -project Sources/OpenKey/macOS/OpenKey.xcodeproj -scheme OpenKey -configuration Release \
-              -derivedDataPath out MACOSX_DEPLOYMENT_TARGET=13.0 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
-              GCC_TREAT_IMPLICIT_FUNCTION_DECLARATIONS_AS_ERRORS=NO
-            # Telex, Unicode, with its remedy for browsers; no window, no question about updates.
-            for setting in NonFirstTime=1 InputMethod=1 InputType=0 CodeTable=0 Spelling=1 FixRecommendBrowser=1 vOtherLanguage=1 DontCheckUpdate=1; do
-              defaults write com.tuyenmai.openkey "${setting%=*}" -int "${setting#*=}"
-            done
-            echo "CAYHB_OPENKEY=$PWD/out/Build/Products/Release/OpenKey.app/Contents/MacOS/OpenKey" >> "$GITHUB_ENV"
-      - if: ${{ matrix.what == 'all' }}
-        env:
-          CAYHB_TEMP_CODE: 42
-        run: swift test --skip-build --package-path mac --filter 'LiveTests/test(Types|Corrects|Erases|Keys)'
