@@ -7,9 +7,13 @@ permissions:
 
 jobs:
   face:
-    name: when does the pretend iPhone forget its face
+    name: when does Safari say there is no Face ID ${{ matrix.n }}
     runs-on: macos-15
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
     steps:
       - name: Start an iPhone as the test does
         run: |
@@ -18,40 +22,80 @@ jobs:
           xcrun simctl bootstatus "$phone" -b | tail -1
       - name: Ask
         run: |
-          cat > able.swift <<'SWIFT'
-          import LocalAuthentication
-          let context = LAContext()
-          var error: NSError?
-          let able = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
-          print(able ? "has a face" : "NO FACE (\(error?.code ?? 0))")
-          SWIFT
-          xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios18.0-simulator able.swift -o able
-          name=com.apple.BiometricKit.enrollmentChanged
-          inside() { xcrun simctl spawn "$phone" "$@"; }
-          look() { echo "$(date +%T) $1: state $(inside notifyutil -g $name | tr '\n' ' ') $(inside "$PWD/able" 2>&1 | tail -1)"; }
-          busy() { top -l 2 -s 3 -n 9 -o cpu -stats command,cpu,time | tail -9 | awk '{printf "%s; ", $0} END {print ""}'; }
-          look "at first"
-          busy
-          inside notifyutil -s $name 1; look "set by the test's way"
-          inside notifyutil -p $name; look "posted"
-          for i in 1 2 3 4 5 6; do sleep 4; look "later $i"; done
-          busy
-          inside launchctl list | grep -iE "bio|auth|akd|passkey|webauth" | head
-          echo "--- Safari comes and goes"
-          xcrun simctl openurl "$phone" https://localhost:1; sleep 8; look "Safari is there"
-          xcrun simctl terminate "$phone" com.apple.mobilesafari; sleep 2; look "Safari is gone"
-          busy
-          echo "--- the daemons start anew"
-          for d in $(inside launchctl list | grep -iE "biometrickitd|coreauthd" | awk '{print $3}'); do echo "stop $d"; inside launchctl kickstart -k "system/$d" || inside launchctl stop "$d" || true; done
-          sleep 3; look "after that"
-          inside notifyutil -s $name 1; look "set again without a post"
-          inside notifyutil -p $name; look "set again"
-          echo "--- somebody holds on to the name"
-          xcrun simctl spawn "$phone" notifyutil -w $name > held.txt 2>&1 &
-          sleep 2
-          inside notifyutil -s $name 1; inside notifyutil -p $name; look "held"
-          for d in $(inside launchctl list | grep -iE "biometrickitd|coreauthd" | awk '{print $3}'); do inside launchctl kickstart -k "system/$d" || inside launchctl stop "$d" || true; done
-          sleep 3; look "held, the daemons started anew"
-          busy
-          kill %1 || true
-          sleep 2; look "let go"
+          cat > face.mjs <<'JS'
+          // When does Safari on the pretend iPhone say that there is no Face ID? The page asks every half second.
+          import { execFile, spawn } from 'node:child_process'
+          import { createServer } from 'node:http'
+          import { promisify } from 'node:util'
+          const phone = process.env.phone
+          const name = 'com.apple.BiometricKit.enrollmentChanged'
+          const began = Date.now()
+          const say = (...words) => console.log(`FACE ${((Date.now() - began) / 1000).toFixed(1)}s`, ...words)
+          const pause = ms => new Promise(done => setTimeout(done, ms))
+          const run = async (program, ...args) => {
+            try { return (await promisify(execFile)(program, args, { timeout: 90_000 })).stdout.trim() } catch (e) { return `(${String(e.stderr || e.code || e).trim().slice(0, 160)})` }
+          }
+          const inside = (...args) => run('xcrun', 'simctl', 'spawn', phone, ...args)
+          let able = 'nothing yet', heard = 0
+          createServer((from, to) => {
+            if (from.method === 'POST') {
+              let body = ''
+              from.on('data', part => body += part).on('end', () => {
+                heard = Date.now()
+                if (body !== able) say(`Safari: ${able} -> ${body}`)
+                able = body
+                to.end()
+              })
+              return
+            }
+            to.setHeader('Content-Type', 'text/html')
+            to.end(`<title>face</title><script>
+              setInterval(async () => {
+                let answer
+                try { answer = window.PublicKeyCredential ? String(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()) : 'no keys here' } catch (e) { answer = String(e) }
+                fetch('/', { method: 'POST', body: answer })
+              }, 500)</script>`)
+          }).listen(8080, '127.0.0.1')
+          const look = async what => say(`${what}: state ${(await inside('notifyutil', '-g', name)).split(' ').at(-1)}, Safari ${able}, heard ${((Date.now() - heard) / 1000).toFixed(1)}s ago`)
+          const daemons = async () => (await inside('launchctl', 'list')).split('\n').filter(l => /iometric|coreauth|AuthenticationServices|passkey|webauthn/i.test(l)).map(l => l.trim().split(/\s+/))
+
+          await look('at first')
+          for (let i = 0; i < 4 && !heard; i++) {
+            say('open', await run('xcrun', 'simctl', 'openurl', phone, 'http://localhost:8080'))
+            for (let k = 0; k < 40 && !heard; k++) await pause(500)
+          }
+          await look('Safari is there')
+          await inside('notifyutil', '-s', name, '1')
+          await look('set')
+          await inside('notifyutil', '-p', name)
+          await look('posted')
+          for (let i = 0; i < 5; i++) { await pause(5000); await look('later') }
+          say('daemons', JSON.stringify(await daemons()))
+          for (const held of [false, true]) {
+            let holder
+            if (held) {
+              holder = spawn('xcrun', ['simctl', 'spawn', phone, 'notifyutil', '-w', name], { stdio: 'ignore' })
+              await pause(3000)
+              await inside('notifyutil', '-s', name, '1'); await inside('notifyutil', '-p', name)
+              await pause(5000)
+              await look('HELD by a program that only waits')
+            }
+            for (const [pid, , label] of await daemons()) {
+              if (!/^\d+$/.test(pid)) continue
+              say(`${held ? 'held: ' : ''}kill ${label}`, await run('kill', '-9', pid))
+              await pause(4000)
+              await look('after that')
+            }
+            const all = (await daemons()).filter(([pid]) => /^\d+$/.test(pid))
+            say(`${held ? 'held: ' : ''}kill all at once ${all.map(d => d[2])}`)
+            await run('kill', '-9', ...all.map(d => d[0]))
+            await pause(5000)
+            await look('after that')
+            await inside('notifyutil', '-s', name, '1'); await look('set again'); await inside('notifyutil', '-p', name)
+            await pause(5000)
+            await look('posted again')
+            holder?.kill()
+          }
+          process.exit(0)
+          JS
+          node face.mjs
