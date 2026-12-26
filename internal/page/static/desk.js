@@ -1,15 +1,13 @@
 import { held, KEYS, pressed } from './keys.js'
 
-const PAUSE = 1000 // ms without a letter after which an unfinished word goes out too
 const BUTTONS = { 0: 0, 2: 1 } // left and right by their numbers in the browser and on the Mac
 
 const $ = id => document.getElementById(id)
 
 // The mouse and the keyboard of a PC. The text field keeps the keyboard all the time, because
 // Unikey and others correct a word in the field where it is written.
-export function desk({ on, glass, field, pad, typist, press, draw, works, takeFlags }) {
+export function desk({ on, glass, field, pad, press, draw, works, takeFlags }) {
   const full = $('full')
-  let resting
 
   // Mouse
 
@@ -48,10 +46,6 @@ export function desk({ on, glass, field, pad, typist, press, draw, works, takeFl
     if (key.k === KEYS.delete && !key.f && field.value) return // the field takes it back, and the Mac follows
     e.preventDefault()
     press(key.k, key.f | takeFlags())
-  })
-  on(field, 'input', () => {
-    clearTimeout(resting)
-    resting = setTimeout(() => typist.flush(field.value), PAUSE)
   })
 
   // Window

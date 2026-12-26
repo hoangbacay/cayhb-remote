@@ -495,6 +495,20 @@ story('gõ tiếng Việt, sửa chữ, dán và Enter', async (mac, phone) => {
   await mac.until('the last word', () => mac.text.endsWith(' xong'))
 })
 
+story('ngừng tay thì từ đang gõ dở cũng sang Mac, bỏ dấu sau vẫn đúng', async (mac, phone) => {
+  await remember(mac, phone)
+  const { keyboard } = phone.page
+  await phone.field.focus()
+  for (const letter of 'tieng') await keyboard.insertText(letter)
+  await pause(500)
+  assert.equal(mac.text, '')
+  await mac.until('the half word', () => mac.text === 'tieng')
+  await phone.field.evaluate(e => e.setSelectionRange(0, 5)) // the keyboard writes the word anew
+  await keyboard.insertText('tiếng')
+  await keyboard.insertText(' ')
+  await mac.until('the word with its marks', () => mac.text === 'tiếng ')
+})
+
 story('cử chỉ trên hình', async (mac, phone) => {
   await remember(mac, phone)
   mac.kinds()

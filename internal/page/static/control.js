@@ -10,6 +10,7 @@ import { Wire } from './wire.js'
 const REPEAT_AFTER = 400
 const REPEAT_EVERY = 60
 const NAP = 2_000 // ms away from the page after which the connection is made anew
+const PAUSE = 1000 // ms without a letter after which an unfinished word goes out too
 const LOW = 240 // CSS pixels; less is left when the phone lies sideways with its keyboard open
 
 const $ = id => document.getElementById(id)
@@ -41,6 +42,7 @@ export function control(token, over) {
   let works = false
   let away = 0
   let repeating
+  let resting
 
   const line = new Line(token, wire, {
     picture(stream) {
@@ -75,6 +77,8 @@ export function control(token, over) {
   }
 
   on(field, 'input', () => {
+    clearTimeout(resting)
+    resting = setTimeout(() => typist.flush(field.value), PAUSE)
     const key = flags && keyFor(field.value)
     if (key) {
       field.value = ''
@@ -226,6 +230,7 @@ export function control(token, over) {
     listeners.abort()
     line.close()
     rest()
+    clearTimeout(resting)
     setFlags(0)
     video.srcObject = null
     if (document.fullscreenElement) document.exitFullscreen()
@@ -235,7 +240,7 @@ export function control(token, over) {
     over(reason)
   }
 
-  if (DESK) desk({ on, glass, field, pad, typist, press, draw, works: () => works, takeFlags })
+  if (DESK) desk({ on, glass, field, pad, press, draw, works: () => works, takeFlags })
   $('state').textContent = 'Đang nối tới MacBook…'
   view.hidden = false
   layout()
