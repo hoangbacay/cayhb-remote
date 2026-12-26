@@ -125,7 +125,13 @@ final class EncoderTests: XCTestCase {
             waits.append(Int(CMClockGetTime(CMClockGetHostTimeClock()).seconds * 1000) - Int($0.micros / 1000))
         }
         let screen = (0..<10).map { pixels(at: $0 * 60, width: 1440, height: 900) }
-        queue.sync { encoder.bitrate(4000) }
+        queue.sync {
+            encoder.bitrate(4000)
+            encoder.show(screen[0])
+        }
+        let limit = Date() + 10
+        while queue.sync(execute: { waits.isEmpty }) && Date() < limit { Thread.sleep(forTimeInterval: 0.01) }
+        queue.sync { waits = [] } // of a start, which is slow anywhere
         let start = Date()
         for i in 0..<60 { // two seconds
             queue.async { self.encoder.show(screen[i % 10]) }

@@ -44,6 +44,7 @@ Những điều đã có trong [thiết kế cho PC](../specs/2026-12-25-pc-brow
 | Quyết định | Vì sao | Nếu sai thì mất gì |
 | --- | --- | --- |
 | Nhốt phần mạng trong hộp cát: chỉ đọc ghi thư mục của nó, chỉ dùng cổng 8787 và UDP | Nếu phần mạng bị chiếm, nó không được thừa hưởng quyền xem màn hình và gõ phím của ứng dụng | Apple ghi công cụ này là lỗi thời, sau này có thể phải đổi cách |
+| Ứng dụng chỉ chạy đúng phần mạng dựng kèm nó, nhận ra bằng mã băm ghi lúc ký | macOS gắn quyền xem màn hình và gõ phím với chương trình chính, không với tệp nằm cạnh. Bản trước chạy cả chương trình lạ đặt vào chỗ đó, và chương trình ấy nhận được hình với chữ gõ | Sửa tay một tệp trong ứng dụng thì nó không chạy nữa, phải dựng lại |
 | Phần mạng từ chối chạy nếu cổng của nó mở ra ngoài máy | Không ai vô tình mở nó ra mạng được | Không có |
 | Phần mạng không nghe cổng 5353, tức tên máy trong mạng nội bộ | Cổng này nhận gói tin của mọi máy cùng Wi-Fi, mà bản này không cần | Nếu tường lửa của Mac chặn hết gói tin đến thì hai máy khó nối thẳng. Xem lại khi làm Tailscale |
 | Yêu cầu lạ hay đã hủy đều nhận cùng một câu trả lời là bị từ chối | Người lạ không dò được gì | Không có |
@@ -78,6 +79,7 @@ Những điều đã có trong [thiết kế cho PC](../specs/2026-12-25-pc-brow
 | Không thử nhớ thiết bị bằng Safari của Mac ảo | Safari ở đó không trả lời Face ID giả | Việc nhớ thiết bị chỉ thử trên iPhone giả lập và Chromium |
 | Không thử màn hình khóa của macOS | Mac ảo không có màn hình khóa như máy thật | Tới khi chạy trên MacBook thật mới biết có mở khóa từ xa được không |
 | Gõ thử cả vào trang web trong Safari và Chrome, vào TextEdit và ô mật khẩu | Người ta gõ nhiều nhất là ở những chỗ đó. Hai lỗi gõ chữ chỉ lộ ra khi thử ở đó | Mỗi lần đẩy mã thêm vài phút máy của GitHub |
+| Bài thử chờ ô nhập báo đã trống rồi mới gõ | Mac ảo đang bận thì lệnh xóa ô tới muộn 10 đến 15 giây và xóa luôn chữ vừa gõ đúng. Nhìn vào tưởng ứng dụng làm mất chữ | Không có |
 | Bài thử gõ vào trang web chỉ gõ sau khi trang đã nhận một cú bấm | Chrome không đưa phím nào cho trang trước khi trang hiện hình, kể cả phím của bàn phím Mac. Lúc đầu bài thử gõ quá sớm nên thiếu dấu cách và chữ số | Gõ từ iPhone đúng lúc trang vừa mở có thể thiếu dấu cách và chữ số |
 | Thử bàn phím iPhone bằng bài thử giao diện của Xcode trên iPhone giả lập. Khung hình có tên "Màn hình MacBook" để bài thử chụm ngón đúng chỗ | Công cụ điều khiển Safari không chạm được vào bàn phím của iOS. Trình đọc màn hình của iPhone cũng đọc được tên đó | Thêm khoảng 15 phút máy của GitHub mỗi lần chạy |
 | iPhone giả lập chỉ chạy khi trang hay bài thử của nó đổi, trên Mac ảo chip Apple. Các bài khác chạy mỗi lần đẩy mã, trên Mac ảo Intel | Trên Mac Intel ảo, iPhone giả lập quá chậm. Mac ảo chip Apple đang khan, có lúc chờ mãi không có máy | Lỗi do phần khác gây ra trên iPhone thì tới lần chạy sau mới thấy |

@@ -67,6 +67,10 @@ export class Field {
   tell(command) {
     this.child.stdin.write(`${command}\n`)
   }
+  // Resolves when it is empty. On a busy Mac that can be seconds after the first words have come.
+  async clear() {
+    await this.ask('clear')
+  }
   ask(command) {
     return new Promise(done => {
       this.#answers.push(done)
