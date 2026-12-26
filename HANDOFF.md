@@ -4,7 +4,7 @@
 
 Mục tiêu: chủ máy dùng Safari trên iPhone hoặc trình duyệt trên PC để xem và điều khiển MacBook của mình, gõ đúng tiếng Việt, phản hồi nhanh, không ai khác vào được.
 
-Đọc theo thứ tự: [yêu cầu bắt buộc và kết quả kiểm chứng](CLAUDE.md), [thiết kế đã duyệt](docs/superpowers/specs/2026-12-24-iphone-browser-remote-design.md), [kế hoạch](docs/superpowers/plans/2026-12-24-iphone-browser-remote.md), [những điều Claude tự quyết khi làm](docs/superpowers/plans/2026-12-24-decisions.md). Phần cho PC có [thiết kế](docs/superpowers/specs/2026-12-25-pc-browser-design.md) và [kế hoạch](docs/superpowers/plans/2026-12-25-pc-browser.md) riêng. [Bản cho MacBook Intel chạy macOS 13](docs/superpowers/specs/2026-12-26-intel-macbook-design.md) ghi chỗ nào của máy thật khác máy ảo.
+Đọc theo thứ tự: [yêu cầu bắt buộc và kết quả kiểm chứng](CLAUDE.md), [thiết kế đã duyệt](docs/superpowers/specs/2026-12-24-iphone-browser-remote-design.md), [kế hoạch](docs/superpowers/plans/2026-12-24-iphone-browser-remote.md), [những điều Claude tự quyết khi làm](docs/superpowers/plans/2026-12-24-decisions.md). Phần cho PC có [thiết kế](docs/superpowers/specs/2026-12-25-pc-browser-design.md) và [kế hoạch](docs/superpowers/plans/2026-12-25-pc-browser.md) riêng. [Bản cho MacBook Intel, từ macOS 13](docs/superpowers/specs/2026-12-26-intel-macbook-design.md) ghi chỗ nào của máy thật khác máy ảo.
 
 ## Ranh giới đang có hiệu lực
 

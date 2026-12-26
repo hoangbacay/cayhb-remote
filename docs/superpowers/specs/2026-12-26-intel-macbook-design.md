@@ -1,6 +1,6 @@
-# Bản cho MacBook Intel chạy macOS 13
+# Bản cho MacBook Intel, từ macOS 13
 
-Ngày 26/12/2026. Chủ dự án yêu cầu làm cho đúng loại máy sẽ dùng thật, trước khi cài gì lên đó. Đây là phần thêm vào [thiết kế cho iPhone](2026-12-24-iphone-browser-remote-design.md) và [thiết kế cho PC](2026-12-25-pc-browser-design.md). Yêu cầu bắt buộc trong [CLAUDE.md](../../../CLAUDE.md) đứng trên cả ba. Cấu hình riêng của máy không ghi ở đây.
+Ngày 26/12/2026. Ứng dụng hỗ trợ MacBook Intel từ macOS 13, nên phải chạy tốt trên máy đời cũ. Đây là phần thêm vào [thiết kế cho iPhone](2026-12-24-iphone-browser-remote-design.md) và [thiết kế cho PC](2026-12-25-pc-browser-design.md). Yêu cầu bắt buộc trong [CLAUDE.md](../../../CLAUDE.md) đứng trên cả ba. Tài liệu này không nói về máy của riêng ai.
 
 ## Vì sao cần
 
@@ -17,7 +17,7 @@ Mọi bài thử tới nay chạy trên Mac ảo macOS 15, không có pin và kh
 ## Vốn đã hợp, không phải sửa
 
 - **Không cần Touch ID.** Duyệt thiết bị bằng cách gõ 6 số trên Mac.
-- **Hình chụp theo cỡ hiển thị**, ít việc hơn bốn lần so với từng điểm Retina, để chip hai nhân chạy nhẹ.
+- **Hình chụp theo cỡ hiển thị**, ít việc hơn bốn lần so với từng điểm Retina, để máy đời cũ chạy nhẹ.
 - **Hệ điều hành cũ, ít được vá.** Phần nói chuyện với mạng dùng thư viện mã hóa của Go, đóng gói sẵn trong ứng dụng, không dựa vào thư viện mã hóa của macOS. Lỗ hổng thì vá bằng cách dựng lại ứng dụng. Phần này còn bị nhốt trong hộp cát.
 - **Go 1.27** có bản cho Mac Intel từ macOS 13.
 
