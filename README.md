@@ -41,6 +41,6 @@ Cần macOS 13.5 trở lên, Xcode Command Line Tools 15.1 trở lên và Go 1.2
 mac/build.sh
 ```
 
-Lệnh trên tạo `build/cayhb-remote.app` từ mã nguồn trong repo và ký cho riêng máy đó. Các bài kiểm tra và những gì còn phải làm nằm trong [HANDOFF.md](HANDOFF.md).
+Lệnh trên tạo `build/cayhb-remote.app` từ mã nguồn trong repo và ký cho riêng máy đó. Mở trang ngay trên chính máy Mac đó thì chỉ nhìn, đừng bấm hay gõ vào trang: chữ gõ sẽ quay lại chính trang và lặp mãi cho tới khi bấm **Dừng**. Các bài kiểm tra và những gì còn phải làm nằm trong [HANDOFF.md](HANDOFF.md).
 
 [Giấy phép MIT](LICENSE) © 2026 hoangbacay
