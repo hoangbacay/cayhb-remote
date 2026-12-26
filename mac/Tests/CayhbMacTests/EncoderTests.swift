@@ -118,6 +118,25 @@ final class EncoderTests: XCTestCase {
         }
     }
 
+    /// Such an encoder must not make the picture jumpy or late, once that is known.
+    func testAnEncoderThatKeepsSomeIsFastToo() {
+        var waits: [Int] = [] // of the pictures inside, in ms, only on the queue
+        encoder = Encoder(queue: queue, profile: kVTProfileLevel_H264_High_AutoLevel) {
+            waits.append(Int(CMClockGetTime(CMClockGetHostTimeClock()).seconds * 1000) - Int($0.micros / 1000))
+        }
+        let screen = (0..<10).map { pixels(at: $0 * 60, width: 1440, height: 900) }
+        queue.sync { encoder.bitrate(4000) }
+        let start = Date()
+        for i in 0..<60 { // two seconds
+            queue.async { self.encoder.show(screen[i % 10]) }
+            Thread.sleep(until: start + Double(i + 1) / 30)
+        }
+        let got = queue.sync { waits }
+        print("\(got.count) of 60 pictures came out, after \(got) ms")
+        XCTAssertGreaterThan(got.count, 50)
+        XCTAssertLessThan(got.sorted()[got.count / 2], 40)
+    }
+
     func testPicturesDoNotWaitInTheEncoder() {
         queue.sync { encoder.bitrate(4000) }
         var times: [Int] = []
