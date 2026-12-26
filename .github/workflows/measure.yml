@@ -6,103 +6,31 @@ permissions:
   contents: read
 
 jobs:
-  typing:
+  swapped:
     strategy:
       fail-fast: false
       matrix:
-        round: [1, 2, 3]
-    name: typing ${{ matrix.round }}
+        include:
+          - what: as it is
+            cut: ''
+          - what: without the check of itself
+            cut: 's/SecCodeCheckValidity(app, \[\], nil) == errSecSuccess,//'
+    name: ${{ matrix.what }}
     runs-on: macos-15-intel
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - run: |
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
           ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          python3 - <<'PY'
-          p = 'mac/Tests/live/hand.swift'
-          s = open(p).read()
-          for a, b in [
-              ('func textDidChange(_ notification: Notification) { say(["text": text.string]) }',
-               'func textDidChange(_ notification: Notification) { say(["text": text.string, "at": Date().timeIntervalSince1970 * 1000, "active": NSApp.isActive, "marked": text.hasMarkedText()]) }'),
-              ('            say(["text": ""])',
-               '            say(["text": "", "cleared": Date().timeIntervalSince1970 * 1000])'),
-          ]:
-              assert s.count(a) == 1, a
-              s = s.replace(a, b)
-          open(p, 'w').write(s)
-          PY
+          sed -i '' "$CUT" mac/Sources/CayhbMac/Seal.swift
+          git diff | grep '^[-+] ' || true
+        env:
+          CUT: ${{ matrix.cut }}
       - run: mac/build.sh
       - run: |
           sudo safaridriver --enable
-          cat > mac/Tests/live/typing.mjs <<'JS'
-          import { createInterface } from 'node:readline'
-          import { begin, end, Field, hand, pause, Safari, sentences, start, until } from './tools.mjs'
-          const all = sentences.join(' ')
-          const safari = new Safari()
-          begin()
-          const app = await start()
-          let field, story
-          const fresh = async () => {
-            field?.child.kill('SIGKILL')
-            field = new Field()
-            createInterface({ input: field.child.stdout }).on('line', line => {
-              const m = JSON.parse(line)
-              if ('text' in m) story.push({ seen: Date.now(), at: m.at ?? m.cleared, cleared: 'cleared' in m, length: m.text.length, active: m.active, marked: m.marked, text: m.text })
-            })
-            await field.ask('where')
-          }
-          story = []
-          await fresh()
-          await safari.open()
-          hand('menu', app.pid, 'Bật điều khiển từ xa')
-          hand('menu', app.pid, 'Thêm thiết bị…')
-          const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
-          await safari.enter(code)
-          await until('the question', () => hand('texts', app.pid).includes('“PC” muốn điều khiển máy này'))
-          hand('type', await safari.digits())
-          hand('press', app.pid, 'Chỉ lần này')
-          await safari.controls()
-          await pause(1500)
-          const round = async (name, { anew = false, stall = 0 } = {}) => {
-            if (anew) await fresh()
-            const { field: [x, y], screen: [w, h] } = await field.ask('where')
-            for (const t of ['down', 'up']) await safari.act({ t, x: x / (w - 1), y: y / (h - 1) })
-            await until('the field is in front', async () => (await field.ask('where')).active)
-            story.length = 0
-            const told = Date.now()
-            field.tell('clear')
-            if (stall) {
-              field.child.kill('SIGSTOP')
-              setTimeout(() => field.child.kill('SIGCONT'), stall)
-            }
-            await safari.run(async words => {
-              document.getElementById('text').focus()
-              for (const word of words) {
-                document.execCommand('insertText', false, word)
-                await new Promise(done => setTimeout(done, 15))
-              }
-              document.getElementById('text').blur()
-              document.getElementById('text').value = ''
-            }, all.match(/\S+ ?/g))
-            const entered = Date.now() - told
-            const good = await until('all', () => field.text === all, 15_000).then(() => true, () => false)
-            const i = story.findIndex(s => s.cleared)
-            const before = story.slice(0, i).map(s => s.length)
-            const shrinks = story.flatMap((s, n) => n && s.length < story[n - 1].length ? [`${story[n - 1].length}>${s.length}${s.cleared ? ' by clear' : ''} at ${Math.round(s.at - told)}`] : [])
-            const waits = story.filter(s => !s.cleared).map((s, n, l) => n ? s.at - l[n - 1].at : 0)
-            console.log(`ROUND ${name}: ${good ? 'good' : 'WRONG'}, in Safari ${entered} ms, last text after ${Math.round((story.at(-1)?.at ?? 0) - told)} ms, cleared after ${Math.round((story[i]?.at ?? 0) - told)} ms with ${before.length} changes before it, shrinks: ${shrinks.join('; ') || 'none'}, longest wait ${Math.round(Math.max(...waits))} ms, ends with ${JSON.stringify(field.text.slice(0, 60))} (${field.text.length} of ${all.length}), not active ${story.filter(s => s.active === false).length}, marked ${story.filter(s => s.marked).length}`)
-            await pause(300)
-          }
-          for (const ms of [2000, 4000]) await round(`stopped for ${ms}`, { stall: ms }).catch(e => console.log('ROUND failed', e.message))
-          for (let i = 1; i <= 14; i++) await round(`${i}${i % 2 ? ' new field' : ''}`, { anew: i % 2 === 1 }).catch(e => console.log('ROUND failed', e.message))
-          await safari.close()
-          app.kill()
-          field.child.kill()
-          end()
-          process.exit(0)
-          JS
-          node mac/Tests/live/typing.mjs
-        env:
-          CAYHB_LIVE: 1
+          CAYHB_LIVE=1 node --test-reporter=spec --test-name-pattern='chương trình lạ' mac/Tests/live/story.mjs
+      - if: ${{ !cancelled() && matrix.what == 'as it is' }}
+        run: swift test --package-path mac --filter EncoderTests
