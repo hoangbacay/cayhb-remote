@@ -9,7 +9,7 @@ Xem và điều khiển MacBook từ trình duyệt trên iPhone (iOS 16 trở l
 1. Trên Mac, bấm biểu tượng màn hình trên thanh menu, chọn **Bật điều khiển từ xa**, rồi **Thêm thiết bị…**. Mac hiện mã 10 số.
 2. Trên iPhone hoặc PC, mở trang và nhập mã. Trang hiện 6 số.
 3. Gõ 6 số đó trên Mac, chọn **Nhớ thiết bị này** hoặc **Chỉ lần này**.
-4. Nếu nhớ, iPhone tạo khóa bằng Face ID, PC tạo khóa bằng Windows Hello (quét mặt, vân tay hoặc mã PIN). Lần sau mở trang và xác nhận là vào. PC dùng chung thì chọn **Chỉ lần này**.
+4. Nếu nhớ, iPhone tạo khóa bằng Face ID (cần bật Chuỗi khóa iCloud), PC tạo khóa bằng Windows Hello (quét mặt, vân tay hoặc mã PIN). Lần sau mở trang và xác nhận là vào. PC dùng chung thì chọn **Chỉ lần này**.
 
 Cắm sạc và để mở nắp MacBook. Khi đang bật điều khiển từ xa và cắm sạc, Mac không tự ngủ. Dùng pin thì Mac ngủ như thường, và lúc ngủ không thiết bị nào vào được.
 
