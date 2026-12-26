@@ -48,6 +48,8 @@ final class LinkTests: XCTestCase {
             Message("forget", id: "abc"),
             Message("screen", w: 1440, h: 900),
             Message("pointer", x: 0.5, y: 0.25),
+            Message("cursor", x: 4, y: 8.5, w: 17, h: 23, png: Data([0x89, 0x50, 0xff, 0])),
+            Message("secret", on: true),
             Message("access"),
         ] { out.append(try frame(m)) }
         out.append(frame(VideoFrame(key: true, micros: 1_234_567, data: Data([0, 0, 0, 1, 0x65, 0xff]))))

@@ -531,8 +531,13 @@ story('cử chỉ trên hình', async (mac, phone) => {
   assert.deepEqual([mac.inputs[0].x, mac.inputs[0].y, mac.inputs[0].b ?? 0], [last.x, last.y, 0])
   assert.equal(mac.kinds(), 'down up')
 
-  await phone.slide([100, 300], [160, 300], { hold: 450 })
+  const marked = () => phone.page.evaluate(() => getComputedStyle(document.getElementById('pointer')).filter.includes('rgb(47, 111, 228)'))
+  assert.equal(await marked(), false)
+  await phone.slide([100, 300], [160, 300], { hold: 450, lift: false })
+  assert.equal(await marked(), true, 'it shows that it holds something')
+  await phone.touch('touchEnd')
   await mac.until('the end of the drag', () => mac.inputs.at(-1)?.t === 'up')
+  assert.equal(await marked(), false)
   assert.equal(mac.kinds(), 'down move up')
 
   await phone.slide([100, 400], [100, 300], { fingers: 2 })
@@ -565,6 +570,54 @@ story('cử chỉ trên hình', async (mac, phone) => {
   near(tip, picture, { x: 0.98, y: 0.98 })
   assert.ok(tip.x < glass.x + glass.w && tip.y < glass.y + glass.h, 'the pointer stays in view')
 })
+
+// A pointer as the Mac draws it: twice as many pixels as it is large.
+async function drawn(color, w, h) {
+  const page = await browser.newPage({ viewport: { width: 2 * w, height: 2 * h } })
+  await page.setContent(`<style>body { margin: 0; background: ${color} }</style>`)
+  const png = (await page.screenshot()).toString('base64')
+  await page.close()
+  return { t: 'cursor', w, h, png }
+}
+
+const pointerLooks = async (mac, phone) => {
+  await remember(mac, phone)
+  const look = () => phone.page.evaluate(() => {
+    const shown = [...document.querySelectorAll('#pointer > *')].filter(e => e.getClientRects().length)
+    const [r, tip] = [shown[0].getBoundingClientRect(), document.getElementById('pointer').getBoundingClientRect()]
+    let color
+    if (shown[0].getContext) {
+      const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+      g.drawImage(shown[0], 0, 0)
+      color = g.getImageData(shown[0].width / 2, shown[0].height / 2, 1, 1).data
+    }
+    return { count: shown.length, x: Math.round(tip.x - r.x), y: Math.round(tip.y - r.y), w: r.width, h: r.height, color: color?.join() }
+  })
+  const until = async (what, want) => {
+    for (const end = Date.now() + 3000; ;) {
+      const now = await look()
+      if (JSON.stringify(now) === JSON.stringify(want)) return
+      assert.ok(Date.now() < end, `${what}: ${JSON.stringify(now)}`)
+      await pause(30)
+    }
+  }
+  const arrow = await look()
+  assert.deepEqual([arrow.count, arrow.color], [1, undefined], 'an arrow until the Mac says more')
+  const [red, green] = [{ ...await drawn('#f00', 24, 40), x: 3, y: 5 }, { ...await drawn('#0f0', 9, 18), x: 4, y: 9 }]
+  mac.send(red)
+  await until('the picture, its tip where the pointer is', { count: 1, x: 3, y: 5, w: 24, h: 40, color: '255,0,0,255' })
+  for (let i = 0; i < 5; i++) for (const picture of [red, green]) mac.send(picture)
+  await until('the last of many', { count: 1, x: 4, y: 9, w: 9, h: 18, color: '0,255,0,255' })
+  await phone.shot(phone.lock === 'Face ID' ? '12-con-tro' : '24-pc-con-tro')
+  mac.send({ t: 'cursor', w: 9, h: 18, png: 'aGk=' })
+  await until('an arrow instead of a broken picture', arrow)
+  mac.send(green)
+  await until('a picture again', { count: 1, x: 4, y: 9, w: 9, h: 18, color: '0,255,0,255' })
+  mac.send({ t: 'cursor' })
+  await until('an arrow when there is none', arrow)
+}
+story('con trỏ đổi hình theo Mac', pointerLooks)
+onPC('con trỏ đổi hình theo Mac', pointerLooks)
 
 story('hai ngón chạm cùng lúc vào hai chỗ khác nhau trên hình', async (mac, phone) => {
   await remember(mac, phone)

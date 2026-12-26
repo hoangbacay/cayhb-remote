@@ -21,6 +21,7 @@ final class LiveTests: XCTestCase {
     private var mac: ThisMac!
     private var hands: Hands!
     private var struck: NSEvent? // the last key that arrived
+    private let told = Shared<[Message]>([])
 
     override class func setUp() {
         guard enabled else { return }
@@ -44,7 +45,7 @@ final class LiveTests: XCTestCase {
     override func setUpWithError() throws {
         try XCTSkipUnless(Self.enabled, "would take over the keyboard and the pointer")
         for permission in Permission.allCases { XCTAssertTrue(permission.granted, "\(permission) is not allowed here") }
-        mac = ThisMac { _ in }
+        mac = ThisMac { [told] message in told.change { $0.append(message) } }
         let lock = Lock()
         XCTAssertTrue(lock.session(round: lock.turnOn(), on: true))
         hands = Hands(machine: mac, lock: lock, now: { ProcessInfo.processInfo.systemUptime }, rest: { [unowned self] in pump($0) })
@@ -460,6 +461,64 @@ final class LiveTests: XCTestCase {
         }
         pump(2) { pad.notes.count == 2 }
         XCTAssertEqual(pad.notes.map(\.injected), [false, false])
+    }
+
+    func testTellsHowThePointerLooks() throws {
+        func looks() -> [Message] { told.value.filter { $0.t == "cursor" } }
+        /// Moves there and returns what the phone was told then.
+        func look(at view: NSView, _ x: Double, _ y: Double) -> Message? {
+            let (before, start) = (looks().count, Date())
+            let place = point(in: view, x, y)
+            hands.act(Input(t: "move", x: place.x, y: place.y))
+            pump(3) { looks().count > before }
+            print("told after \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+            return looks().last
+        }
+        hands.act(Input(t: "move", x: point(in: pad, 0.5, 0.5).x, y: point(in: pad, 0.5, 0.5).y))
+        pump(1)
+        XCTAssertEqual(looks(), [], "nobody controls this Mac")
+        mac.begin()
+        defer { mac.end() }
+        pump(3) { !looks().isEmpty }
+        let arrow = try XCTUnwrap(looks().last, "the phone was told nothing")
+        let beam = try XCTUnwrap(look(at: text, 0.5, 0.5))
+        XCTAssertNotEqual(arrow, beam, "over text it looks the same")
+        XCTAssertEqual(look(at: pad, 0.5, 0.5), arrow)
+        for shape in [arrow, beam] {
+            let (w, h) = try (XCTUnwrap(shape.w), XCTUnwrap(shape.h))
+            let picture = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(shape.png)))
+            XCTAssertEqual([picture.pixelsWide, picture.pixelsHigh], [2 * w, 2 * h])
+            XCTAssertTrue((0...Double(w)).contains(shape.x ?? -1) && (0...Double(h)).contains(shape.y ?? -1), "the tip is outside")
+            let seen = (0..<4 * w * h).filter { (picture.colorAt(x: $0 % (2 * w), y: $0 / (2 * w))?.alphaComponent ?? 0) > 0.5 }.count
+            XCTAssertTrue((20..<4 * w * h).contains(seen), "\(seen) of \(4 * w * h) pixels can be seen")
+            print("\(w) by \(h), tip at \(shape.x ?? -1) \(shape.y ?? -1), \(shape.png?.count ?? 0) bytes")
+        }
+        let count = looks().count
+        pump(2)
+        XCTAssertEqual(looks().count, count, "told again although nothing has changed")
+        mac.end()
+        pump(0.5)
+        _ = look(at: text, 0.5, 0.5)
+        XCTAssertEqual(looks().count, count, "still looks after the end")
+        mac.begin()
+        pump(3) { looks().count > count }
+        XCTAssertEqual(looks().last, beam, "the next phone has to know too")
+    }
+
+    func testTellsWhetherAPasswordIsWanted() {
+        func hidden() -> [Bool] { told.value.filter { $0.t == "secret" }.map { $0.on == true } }
+        mac.begin()
+        defer { mac.end() }
+        pump(3) { !hidden().isEmpty }
+        XCTAssertEqual(hidden(), [false])
+        Self.window.makeFirstResponder(Self.password)
+        pump(3) { hidden().count == 2 }
+        XCTAssertEqual(hidden(), [false, true])
+        Self.window.makeFirstResponder(text)
+        pump(3) { hidden().count == 3 }
+        XCTAssertEqual(hidden(), [false, true, false])
+        pump(1)
+        XCTAssertEqual(hidden().count, 3, "told again although nothing has changed")
     }
 
     // Screen

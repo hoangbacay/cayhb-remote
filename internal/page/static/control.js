@@ -3,6 +3,7 @@ import { desk } from './desk.js'
 import { DESK } from './device.js'
 import { COMMAND, KEYS, keyFor } from './keys.js'
 import { Line } from './line.js'
+import { Shape } from './shape.js'
 import { Trackpad } from './touch.js'
 import { Typist } from './typing.js'
 import { Wire } from './wire.js'
@@ -21,6 +22,7 @@ export function control(token, over) {
   const glass = $('glass')
   const video = $('screen')
   const pointer = $('pointer')
+  const shape = new Shape(pointer)
   const hint = $('hint')
   const field = $('text')
   const flagKeys = view.querySelectorAll('[data-flag]')
@@ -56,6 +58,8 @@ export function control(token, over) {
       } else if (m.t === 'pointer') {
         pad.place(m.x ?? 0, m.y ?? 0)
         draw()
+      } else if (m.t === 'cursor') {
+        shape.show(m)
       }
     },
     works(yes) {

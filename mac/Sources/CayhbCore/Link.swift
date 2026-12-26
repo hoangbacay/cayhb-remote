@@ -18,18 +18,19 @@ public struct Message: Codable, Equatable {
     public var seconds, kbps, w, h: Int?
     public var allow, keep: Bool?
     public var x, y: Double?
+    public var png: Data? // the pointer as this Mac draws it
     public var devices: [Device]?
     public var input: Input?
 
     public init(
         _ t: String, on: Bool? = nil, round: UInt64? = nil, id: String? = nil, name: String? = nil, code: String? = nil,
         seconds: Int? = nil, digits: String? = nil, allow: Bool? = nil, keep: Bool? = nil, kbps: Int? = nil,
-        x: Double? = nil, y: Double? = nil, w: Int? = nil, h: Int? = nil, error: String? = nil,
+        x: Double? = nil, y: Double? = nil, w: Int? = nil, h: Int? = nil, png: Data? = nil, error: String? = nil,
         devices: [Device]? = nil, input: Input? = nil
     ) {
         (self.t, self.on, self.round, self.id, self.name, self.code) = (t, on, round, id, name, code)
         (self.seconds, self.digits, self.allow, self.keep, self.kbps) = (seconds, digits, allow, keep, kbps)
-        (self.x, self.y, self.w, self.h, self.error) = (x, y, w, h, error)
+        (self.x, self.y, self.w, self.h, self.png, self.error) = (x, y, w, h, png, error)
         (self.devices, self.input) = (devices, input)
     }
 }

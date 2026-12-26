@@ -42,7 +42,7 @@ type helper struct {
 	order   *stream.Order
 
 	mu      sync.Mutex               // keeps what a new phone is told in order with what changes meanwhile
-	screen  *link.Msg                // last known
+	kept    map[string]link.Msg      // the last of each kind
 	pointer atomic.Pointer[link.Msg] // the same, also from the phone itself, whose connection is locked then
 }
 
@@ -65,7 +65,7 @@ func Run(ctx context.Context, c Config, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	h := &helper{log: log.New(c.Log, "", log.LstdFlags), store: store, out: newOutbox()}
+	h := &helper{log: log.New(c.Log, "", log.LstdFlags), store: store, out: newOutbox(), kept: map[string]link.Msg{}}
 	site := passkey.Site{Origin: c.Origin, ID: origin.Hostname()}
 	h.gate = gate.New(site, store, h)
 	server := &http.Server{
@@ -161,7 +161,7 @@ func (h *helper) obey(m link.Msg) error {
 		if h.gate.Forget(m.ID) == nil {
 			h.log.Print("chủ máy xóa một thiết bị")
 		}
-	case "screen", "pointer":
+	case "screen", "cursor", "secret", "pointer":
 		h.keep(m)
 		if p := h.phone(); p != nil {
 			p.Tell(m)
@@ -174,13 +174,13 @@ func (h *helper) obey(m link.Msg) error {
 
 // keep is for a phone that connects later.
 func (h *helper) keep(m link.Msg) {
+	if m.T == "pointer" {
+		h.pointer.Store(&m)
+		return
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if m.T == "screen" {
-		h.screen = &m
-	} else {
-		h.pointer.Store(&m)
-	}
+	h.kept[m.T] = m
 }
 
 func word(err error) string {
@@ -219,10 +219,13 @@ func (h *helper) connect(s *gate.Session, offer string) (string, error) {
 	h.last.Store(&connection{peer, s.Context(), context.AfterFunc(s.Context(), peer.Close)})
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for _, m := range []*link.Msg{h.screen, h.pointer.Load()} {
-		if m != nil {
+	for _, kind := range []string{"screen", "cursor", "secret"} {
+		if m, ok := h.kept[kind]; ok {
 			peer.Tell(m)
 		}
+	}
+	if m := h.pointer.Load(); m != nil {
+		peer.Tell(m)
 	}
 	return answer, nil
 }
@@ -270,6 +273,12 @@ func (h *helper) Ask(id, name string) { h.out.put(link.Msg{T: "pair-ask", ID: id
 func (h *helper) Close(id string)     { h.out.put(link.Msg{T: "pair-done", ID: id}, nil) }
 
 func (h *helper) Session(round uint64, on bool, name string) {
+	if on { // the Mac app answers with how it is now
+		h.mu.Lock()
+		delete(h.kept, "cursor")
+		delete(h.kept, "secret")
+		h.mu.Unlock()
+	}
 	h.out.put(link.Msg{T: "session", Round: round, On: on, Name: name}, nil)
 	if on {
 		h.log.Print("bắt đầu phiên điều khiển")

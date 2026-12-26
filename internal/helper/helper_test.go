@@ -295,6 +295,39 @@ func TestWholeFlowOverPipes(t *testing.T) {
 	}
 }
 
+func TestPhoneIsToldWhatItMissed(t *testing.T) {
+	a := start(t)
+	a.say(link.Msg{T: "access", On: true, Round: 1})
+	token := a.add(nil, false)
+	a.say(link.Msg{T: "screen", W: 1440, H: 900})
+	a.say(link.Msg{T: "cursor", X: 4, Y: 5, W: 17, H: 23, PNG: []byte("arrow")})
+	a.say(link.Msg{T: "secret", On: true})
+	a.say(link.Msg{T: "pointer", X: 0.25, Y: 0.5})
+	const screen, place = `{"t":"screen","w":1440,"h":900}`, `{"t":"pointer","x":0.25,"y":0.5}`
+	const hidden, shown = `{"t":"secret","on":true}`, `{"t":"secret"}`
+	const arrow, beam = `{"t":"cursor","x":4,"y":5,"w":17,"h":23,"png":"YXJyb3c="}`, `{"t":"cursor","x":4,"y":9,"w":9,"h":18,"png":"YmVhbQ=="}`
+	phone := a.connect(token)
+	a.until("all of it", func() bool { return slices.Equal(phone.Told(), []string{screen, arrow, hidden, place}) })
+
+	a.say(link.Msg{T: "cursor", X: 4, Y: 9, W: 9, H: 18, PNG: []byte("beam")})
+	a.say(link.Msg{T: "secret"})
+	a.until("the changes", func() bool { return slices.Equal(phone.Told(), []string{screen, arrow, hidden, place, beam, shown}) })
+	phone.PC.Close() // it was away for a moment
+	phone = a.connect(token)
+	a.until("only the last ones", func() bool { return slices.Equal(phone.Told(), []string{screen, beam, shown, place}) })
+
+	// What the pointer looked like in this session is nothing for the next one.
+	a.expect("session")
+	a.say(link.Msg{T: "access", On: false, Round: 2})
+	a.expect("session")
+	a.say(link.Msg{T: "access", On: true, Round: 3})
+	token = a.add(nil, false)
+	a.expect("session")
+	phone = a.connect(token)
+	a.say(link.Msg{T: "secret"}) // comes after everything that was kept
+	a.until("nothing old", func() bool { return slices.Equal(phone.Told(), []string{screen, place, shown}) })
+}
+
 func TestPointerStaysWhereThePhoneLeftIt(t *testing.T) {
 	a := start(t)
 	a.say(link.Msg{T: "access", On: true, Round: 1})

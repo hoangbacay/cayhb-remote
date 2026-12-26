@@ -51,6 +51,8 @@ func TestSharedWithTheMacApp(t *testing.T) {
 		Msg{T: "forget", ID: "abc"},
 		Msg{T: "screen", W: 1440, H: 900},
 		Msg{T: "pointer", X: 0.5, Y: 0.25},
+		Msg{T: "cursor", X: 4, Y: 8.5, W: 17, H: 23, PNG: []byte{0x89, 'P', 0xff, 0}},
+		Msg{T: "secret", On: true},
 		Msg{T: "access"},
 		Video{Key: true, Time: 1_234_567 * time.Microsecond, Data: []byte{0, 0, 0, 1, 0x65, 0xff}},
 		Video{Time: 1_267_900 * time.Microsecond, Data: []byte{0, 0, 0, 1, 0x41, 0}},

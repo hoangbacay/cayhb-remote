@@ -117,6 +117,23 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
   shot('go-chu')
 })
 
+test('con trỏ trong Safari có đúng hình của Mac', async () => {
+  const { field: text, patches: [patch], screen: [w, h] } = await field.ask('where')
+  const look = async ([x, y]) => {
+    await safari.act({ t: 'move', x: x / (w - 1), y: y / (h - 1) })
+    await pause(1500)
+    return safari.run(() => {
+      const canvas = document.querySelector('#pointer canvas')
+      return canvas.hidden ? null : `${canvas.style.cssText} ${canvas.toDataURL()}`
+    })
+  }
+  const [arrow, beam] = [await look(patch), await look(text)]
+  assert.ok(arrow && beam, 'no picture of the pointer')
+  assert.notEqual(arrow, beam, 'it looks the same over text')
+  shot('con-tro')
+  assert.equal(await look(patch), arrow)
+})
+
 test('từ xa không giấu được dải đỏ', async () => {
   const bar = () => {
     const seen = hand('bar', app.pid).trim()

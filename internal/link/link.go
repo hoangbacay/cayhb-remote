@@ -46,6 +46,7 @@ type Msg struct {
 	Y       float64  `json:"y,omitempty"`
 	W       int      `json:"w,omitempty"`
 	H       int      `json:"h,omitempty"`
+	PNG     []byte   `json:"png,omitempty"` // the pointer as the Mac draws it
 	Error   string   `json:"error,omitempty"`
 	Devices []Device `json:"devices,omitempty"`
 	Input   *Input   `json:"input,omitempty"`
