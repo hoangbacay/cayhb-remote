@@ -6,181 +6,103 @@ permissions:
   contents: read
 
 jobs:
-  broken:
+  typing:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - what: description
-            file: Seal.swift
-            cut: 's/SecCodeCheckValidity(app, \[\], nil) == errSecSuccess,//'
-          - what: file
-            file: Helper.swift
-            cut: 's/guard seal.fits(program) else { throw Seal.Broken() }//'
-    name: ${{ matrix.what }}
+        round: [1, 2, 3]
+    name: typing ${{ matrix.round }}
     runs-on: macos-15-intel
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - run: |
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
           ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          sed -i '' "$CUT" mac/Sources/CayhbMac/${{ matrix.file }}
-          git diff --stat | tail -1
-          git diff | grep '^[-+] '
-        env:
-          CUT: ${{ matrix.cut }}
-      - run: mac/build.sh
-      - if: ${{ matrix.what != 'running' }}
-        run: |
-          sudo safaridriver --enable
-          CAYHB_LIVE=1 node --test-reporter=spec --test-name-pattern='chương trình lạ' mac/Tests/live/story.mjs
-      - if: ${{ matrix.what == 'running' }}
-        run: CAYHB_HELPER="$PWD/build/cayhb-remote.app/Contents/MacOS/cayhb-helper" swift test --package-path mac --filter HelperTests
-
-  pace:
-    strategy:
-      fail-fast: false
-      matrix:
-        push: [learned]
-    name: pace ${{ matrix.push }}
-    runs-on: macos-15-intel
-    timeout-minutes: 25
-    steps:
-      - run: |
-          git init -q .
-          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
-          git checkout -q FETCH_HEAD
-          ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          [ ${{ matrix.push }} = learned ] || sed -i '' 's/        if keeps {/        if true {/' mac/Sources/CayhbMac/Encoder.swift
-          git diff | grep '^[-+] ' || true
+          python3 - <<'PY'
+          p = 'mac/Tests/live/hand.swift'
+          s = open(p).read()
+          for a, b in [
+              ('func textDidChange(_ notification: Notification) { say(["text": text.string]) }',
+               'func textDidChange(_ notification: Notification) { say(["text": text.string, "at": Date().timeIntervalSince1970 * 1000, "active": NSApp.isActive, "marked": text.hasMarkedText()]) }'),
+              ('            say(["text": ""])',
+               '            say(["text": "", "cleared": Date().timeIntervalSince1970 * 1000])'),
+          ]:
+              assert s.count(a) == 1, a
+              s = s.replace(a, b)
+          open(p, 'w').write(s)
+          PY
       - run: mac/build.sh
       - run: |
           sudo safaridriver --enable
-          cat > mover.swift <<'SWIFT'
-          import AppKit
-          let app = NSApplication.shared
-          app.setActivationPolicy(.accessory)
-          let window = NSWindow(contentRect: NSRect(x: 40, y: 60, width: 420, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-          window.level = .floating
-          let scroll = NSScrollView(frame: window.contentView!.bounds)
-          let text = NSTextView(frame: scroll.bounds)
-          text.string = (0..<3000).map { "dòng \($0) chữ chạy để đo xem hình có mượt không" }.joined(separator: "\n")
-          scroll.documentView = text
-          window.contentView!.addSubview(scroll)
-          window.orderFrontRegardless()
-          var y = 0.0
-          let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in
-              y = y > 30000 ? 0 : y + 3
-              text.scroll(NSPoint(x: 0, y: y))
-          }
-          RunLoop.main.add(timer, forMode: .common)
-          app.run()
-          SWIFT
-          swiftc -O mover.swift -o mover
-          cat > mac/Tests/live/measure.mjs <<'JS'
-          import { execFileSync, spawn } from 'node:child_process'
-          import { begin, end, Field, hand, pause, Safari, start, until } from './tools.mjs'
+          cat > mac/Tests/live/typing.mjs <<'JS'
+          import { createInterface } from 'node:readline'
+          import { begin, end, Field, hand, pause, Safari, sentences, start, until } from './tools.mjs'
+          const all = sentences.join(' ')
+          const safari = new Safari()
           begin()
           const app = await start()
-          const field = new Field()
-          const safari = new Safari()
+          let field, story
+          const fresh = async () => {
+            field?.child.kill('SIGKILL')
+            field = new Field()
+            createInterface({ input: field.child.stdout }).on('line', line => {
+              const m = JSON.parse(line)
+              if ('text' in m) story.push({ seen: Date.now(), at: m.at ?? m.cleared, cleared: 'cleared' in m, length: m.text.length, active: m.active, marked: m.marked, text: m.text })
+            })
+            await field.ask('where')
+          }
+          story = []
+          await fresh()
           await safari.open()
           hand('menu', app.pid, 'Bật điều khiển từ xa')
           hand('menu', app.pid, 'Thêm thiết bị…')
           const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
           await safari.enter(code)
-          await until('the question', () => hand('texts', app.pid).includes('muốn điều khiển máy này'))
-          const digits = await safari.digits()
-          hand('type', digits)
+          await until('the question', () => hand('texts', app.pid).includes('“PC” muốn điều khiển máy này'))
+          hand('type', await safari.digits())
           hand('press', app.pid, 'Chỉ lần này')
           await safari.controls()
-          await pause(3000)
-          const used = () => {
-            const sum = {}
-            for (const line of execFileSync('ps', ['-axo', 'time,comm'], { encoding: 'utf8' }).split('\n')) {
-              const m = line.match(/^\s*(\d+):([\d.]+)\s.*?(cayhb-remote|cayhb-helper|replayd|WindowServer|VTEncoderXPCService)$/)
-              if (m) sum[m[3]] = (sum[m[3]] ?? 0) + Number(m[1]) * 60 + Number(m[2])
+          await pause(1500)
+          const round = async (name, { anew = false, stall = 0 } = {}) => {
+            if (anew) await fresh()
+            const { field: [x, y], screen: [w, h] } = await field.ask('where')
+            for (const t of ['down', 'up']) await safari.act({ t, x: x / (w - 1), y: y / (h - 1) })
+            await until('the field is in front', async () => (await field.ask('where')).active)
+            story.length = 0
+            const told = Date.now()
+            field.tell('clear')
+            if (stall) {
+              field.child.kill('SIGSTOP')
+              setTimeout(() => field.child.kill('SIGCONT'), stall)
             }
-            return sum
+            await safari.run(async words => {
+              document.getElementById('text').focus()
+              for (const word of words) {
+                document.execCommand('insertText', false, word)
+                await new Promise(done => setTimeout(done, 15))
+              }
+              document.getElementById('text').blur()
+              document.getElementById('text').value = ''
+            }, all.match(/\S+ ?/g))
+            const entered = Date.now() - told
+            const good = await until('all', () => field.text === all, 15_000).then(() => true, () => false)
+            const i = story.findIndex(s => s.cleared)
+            const before = story.slice(0, i).map(s => s.length)
+            const shrinks = story.flatMap((s, n) => n && s.length < story[n - 1].length ? [`${story[n - 1].length}>${s.length}${s.cleared ? ' by clear' : ''} at ${Math.round(s.at - told)}`] : [])
+            const waits = story.filter(s => !s.cleared).map((s, n, l) => n ? s.at - l[n - 1].at : 0)
+            console.log(`ROUND ${name}: ${good ? 'good' : 'WRONG'}, in Safari ${entered} ms, last text after ${Math.round((story.at(-1)?.at ?? 0) - told)} ms, cleared after ${Math.round((story[i]?.at ?? 0) - told)} ms with ${before.length} changes before it, shrinks: ${shrinks.join('; ') || 'none'}, longest wait ${Math.round(Math.max(...waits))} ms, ends with ${JSON.stringify(field.text.slice(0, 60))} (${field.text.length} of ${all.length}), not active ${story.filter(s => s.active === false).length}, marked ${story.filter(s => s.marked).length}`)
+            await pause(300)
           }
-          await safari.run(() => {
-            const video = document.querySelector('video')
-            window.seen = []
-            const look = (now, about) => {
-              window.seen.push([now, about.receiveTime, about.processingDuration])
-              video.requestVideoFrameCallback(look)
-            }
-            video.requestVideoFrameCallback(look)
-          })
-          const phase = async name => {
-            await pause(3000)
-            await safari.run(() => { window.seen.length = 0 })
-            const [before, start] = [used(), Date.now()]
-            await pause(10000)
-            const [after, seconds] = [used(), (Date.now() - start) / 1000]
-            const seen = await safari.run(() => window.seen.splice(0))
-            const gaps = seen.slice(1).map(([t], i) => t - seen[i][0]).sort((a, b) => a - b)
-            const cpu = Object.entries(after).map(([k, v]) => `${k} ${((v - (before[k] ?? 0)) / seconds * 100).toFixed(0)}%`).join(', ')
-            console.log(`MEASURED ${name}: ${(seen.length / seconds).toFixed(1)} pictures a second, gaps median ${gaps[gaps.length >> 1]?.toFixed(0)} 95% ${gaps[Math.floor(gaps.length * 0.95)]?.toFixed(0)} most ${gaps.at(-1)?.toFixed(0)} ms, cpu ${cpu}`)
-          }
-          await phase('as it is')
-          const mover = spawn('./mover')
-          await phase('text scrolls')
-          const { patches: [[x, y]] } = await field.ask('where')
-          mover.kill()
-          await safari.run((x, y) => {
-            const video = document.querySelector('video')
-            const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
-            const g = canvas.getContext('2d', { willReadFrequently: true })
-            window.changes = []
-            let last
-            const look = () => {
-              g.drawImage(video, x, y, 1, 1, 0, 0, 1, 1)
-              const white = g.getImageData(0, 0, 1, 1).data[1] > 128
-              if (last !== undefined && white !== last) window.changes.push(performance.timeOrigin + performance.now())
-              last = white
-              video.requestVideoFrameCallback(look)
-            }
-            video.requestVideoFrameCallback(look)
-          }, x, y)
-          const times = []
-          for (let i = 0; i < 40; i++) {
-            const { flipped } = await field.ask('flip')
-            await pause(250 + Math.random() * 50)
-            const seen = await safari.run(() => window.changes.splice(0))
-            if (seen.length) times.push(seen[0] - flipped)
-          }
-          times.sort((a, b) => a - b)
-          console.log(`MEASURED wait: median ${Math.round(times[times.length >> 1])} ms of ${times.length}: ${times.map(Math.round).join(' ')}`)
+          for (const ms of [2000, 4000]) await round(`stopped for ${ms}`, { stall: ms }).catch(e => console.log('ROUND failed', e.message))
+          for (let i = 1; i <= 14; i++) await round(`${i}${i % 2 ? ' new field' : ''}`, { anew: i % 2 === 1 }).catch(e => console.log('ROUND failed', e.message))
           await safari.close()
-          field.child.stdin.end()
           app.kill()
+          field.child.kill()
           end()
+          process.exit(0)
           JS
-          CAYHB_LIVE=1 node mac/Tests/live/measure.mjs
-
-  old:
-    runs-on: macos-15-intel
-    timeout-minutes: 15
-    steps:
-      - run: |
-          sudo xcode-select -s /Library/Developer/CommandLineTools
-          sdks=/Library/Developer/CommandLineTools/SDKs
-          sudo mkdir "$RUNNER_TEMP/away" && sudo mv $sdks/MacOSX15* "$RUNNER_TEMP/away/"
-          sudo ln -sfn MacOSX14.5.sdk $sdks/MacOSX.sdk
-          ls -l $sdks; xcrun --show-sdk-path
-          curl -sSfo "$RUNNER_TEMP/swift.pkg" "https://download.swift.org/swift-5.9.2-release/xcode/swift-5.9.2-RELEASE/swift-5.9.2-RELEASE-osx.pkg"
-          pkgutil --expand-full "$RUNNER_TEMP/swift.pkg" "$RUNNER_TEMP/swift"
-          tools=$(dirname "$(find "$RUNNER_TEMP/swift" -path "*/usr/bin/swiftc" | head -1)")
-          git clone -q -b "$GITHUB_REF_NAME" https://github.com/hoangbacay/cayhb-remote ~/cayhb-remote
-          go=$(ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1)
-          cd ~/cayhb-remote
-          echo "=== build"
-          (time env -i HOME="$HOME" PATH="$tools:$go:/usr/bin:/bin:/usr/sbin:/sbin" mac/build.sh) > a.txt 2>&1 || echo "FAILED"
-          grep -E "error|warning|Compiling|Build|app$|real" a.txt | cut -c1-300 | tail -30
-          vtool -show-build build/cayhb-remote.app/Contents/MacOS/cayhb-remote | grep -E "minos|sdk"
-          open build/cayhb-remote.app; sleep 8
-          echo "PAGE $(curl -s -o /dev/null -w '%{http_code}' http://localhost:8787/)"
-          lsof -nP -iTCP -sTCP:LISTEN | grep -i cayhb || true
+          node mac/Tests/live/typing.mjs
+        env:
+          CAYHB_LIVE: 1
