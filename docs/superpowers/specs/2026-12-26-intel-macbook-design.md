@@ -10,7 +10,7 @@ Mọi bài thử tới nay chạy trên Mac ảo macOS 15, không có pin và kh
 
 | Khác máy ảo ở đâu | Cách làm | Đã kiểm chứng |
 | --- | --- | --- |
-| Bộ nén video của máy Intel có thể giữ lại vài hình, chờ thêm hình mới chịu đưa ra. Bản trước chỉ đưa vào tối đa 2 hình một lúc, nên hai bên chờ nhau và hình đứng hẳn | Quá 0,1 giây chưa thấy hình ra thì đẩy hết ra. Xin bộ nén giữ ít hình nhất có thể | Trên Mac Intel ảo, với kiểu nén giữ 9 hình: bản trước không ra hình nào, bản này ra đủ, 6 lượt trên 6. Lời xin giữ ít hình thì bộ nén của máy ảo từ chối, nên chưa thử được |
+| Bộ nén video của máy Intel có thể giữ lại vài hình, chờ thêm hình mới chịu đưa ra. Bản trước chỉ đưa vào tối đa 2 hình một lúc, nên hai bên chờ nhau và hình đứng hẳn | Quá 0,1 giây chưa thấy hình ra thì đẩy hết ra, và từ đó hình nào vào cũng đẩy ra ngay. Xin bộ nén giữ ít hình nhất có thể | Trên Mac Intel ảo, với kiểu nén giữ 9 hình: bản đầu không ra hình nào, bản chỉ biết chờ 0,1 giây ra 20 trên 60 hình và mỗi hình trễ 128 phần nghìn giây, bản này ra 30 hình và trễ 38. Lời xin giữ ít hình thì bộ nén của máy ảo từ chối, nên chưa thử được |
 | Máy xách tay tự ngủ, ngủ rồi thì không vào từ xa được | Đang bật truy cập và cắm sạc thì máy không tự ngủ, màn hình vẫn tắt để đỡ hao. Dùng pin thì ngủ như thường. Tắt truy cập, bấm Dừng hay phần mạng hỏng thì trả lại ngay. Menu nhắc cắm sạc và để mở nắp | Lõi chạy trên Linux, lời xin giữ máy chạy trên Mac ảo |
 | macOS 13 chỉ nhận bộ công cụ của Apple tới bản 15.1, và có thể tự mời bản cũ hơn | Lệnh dựng xem trước, thiếu thì báo đúng thứ phải cài | Mã dịch được bằng đúng bản Swift 5.9.2 đi kèm bộ đó, với thư viện macOS 14 |
 

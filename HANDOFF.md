@@ -19,7 +19,7 @@ Mục tiêu: chủ máy dùng Safari trên iPhone hoặc trình duyệt trên PC
 | Vị trí | Việc của nó |
 | --- | --- |
 | `mac/Sources/CayhbCore` | Chốt cuối, luật của phiên, ống dẫn, tách chữ thành phím. Không gọi hệ thống nên thử được trên Linux |
-| `mac/Sources/CayhbMac` | Chụp và nén màn hình, phím, chuột, bộ gõ, giữ máy thức, chạy phần mạng trong hộp cát |
+| `mac/Sources/CayhbMac` | Chụp và nén màn hình, phím, chuột, bộ gõ, giữ máy thức, chạy đúng phần mạng dựng kèm và nhốt nó trong hộp cát |
 | `mac/Sources/cayhb-remote` | Menu, cửa sổ duyệt thiết bị, dải đỏ có nút Dừng |
 | `internal/gate` | Quyết định ai được vào: mã 10 số, 6 số xác nhận, Face ID, phiên |
 | `internal/device`, `internal/passkey`, `internal/limit` | Danh sách thiết bị đã nhớ, kiểm tra chữ ký Face ID và Windows Hello, hạn mức thử |
@@ -48,6 +48,8 @@ Phần thử thật chỉ chạy khi có biến `CAYHB_LIVE`. **Đừng đặt b
 
 Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay khi sửa trang hay phần mạng.
 
+Thay phần mạng trong một ứng dụng đã dựng thì phải ký lại bằng `mac/sign.sh`. Lệnh này ghi mã băm của phần mạng vào tờ khai của ứng dụng. Không khớp thì ứng dụng không chạy nó.
+
 ## Giới hạn đã biết
 
 - Trang chỉ mở được ngay trên máy Mac, tại `http://localhost:8787`. iPhone và PC chưa vào được cho tới khi có bước 2 bên dưới.
@@ -64,6 +66,7 @@ Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay
 - Trên PC, Ctrl+V dán chữ đã chép trên Mac. Muốn dán chữ của PC thì bấm chuột phải vào ô gõ chữ.
 - Phần cho PC mới thử trên Chromium và Safari. Unikey và Windows Hello mới thử bằng bản giả làm đúng các cách gõ và loại khóa của chúng. Chưa thử Edge và Firefox.
 - Mỗi lần dựng lại ứng dụng phải cấp lại hai quyền Ghi màn hình và Trợ năng, vì ứng dụng chỉ được ký riêng cho máy đó.
+- Ai ngồi trước máy Mac đang mở khóa thì duyệt được thiết bị của họ. Chương trình xấu đã chạy sẵn trong máy, hay người đang được cho điều khiển, sửa được danh sách thiết bị đã nhớ.
 - Phần mạng bị nhốt bằng `sandbox-exec`. Apple ghi công cụ này là lỗi thời nhưng macOS 13 tới 15 vẫn có.
 
 ## Việc tiếp theo

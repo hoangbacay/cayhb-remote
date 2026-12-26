@@ -28,7 +28,7 @@ Trong lúc bị điều khiển, Mac hiện dải đỏ có nút **Dừng**. B�
 - Thiết bị đã nhớ cần cả khóa Face ID hoặc Windows Hello lẫn cookie. Xóa được từng thiết bị trong menu.
 - Mỗi lúc chỉ một thiết bị điều khiển. Phiên tự hết khi 10 phút không ai dùng, vào lại phải xác nhận lại.
 - Hình và chữ được mã hóa từ iPhone hay PC tới Mac. Không ghi màn hình, chữ gõ, mã hay khóa vào nhật ký.
-- Phần nói chuyện với mạng bị nhốt riêng: không đọc được tệp khác, không chạy được chương trình khác, không tự chụp được màn hình. Nó chỉ nhận hình khi thiết bị được phép đang điều khiển.
+- Phần nói chuyện với mạng bị nhốt riêng: không đọc được tệp khác, không chạy được chương trình khác, không tự chụp được màn hình. Nó chỉ nhận hình khi thiết bị được phép đang điều khiển. Chương trình lạ đặt vào chỗ của nó thì ứng dụng không chạy.
 - Ai được cho điều khiển thì làm được mọi việc như người ngồi trước máy. Chỉ duyệt máy mình đang cầm trên tay.
 
 Yêu cầu bắt buộc của dự án nằm trong [CLAUDE.md](CLAUDE.md).

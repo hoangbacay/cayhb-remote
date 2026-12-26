@@ -81,7 +81,7 @@ test('Safari thấy đúng màn hình của Mac', async () => {
 test('chuột và bàn phím trong Safari tới đúng ô nhập trên Mac', async () => {
   const { field: [x, y], screen: [w, h] } = await field.ask('where')
   await safari.front()
-  field.tell('clear')
+  await field.clear()
   await safari.click(await safari.run((x, y) => {
     const { left, top, width, height } = document.querySelector('video').getBoundingClientRect()
     return [Math.round(left + x * width), Math.round(top + y * height)]
@@ -100,7 +100,7 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
   const { field: [x, y], screen: [w, h] } = await field.ask('where')
   for (const t of ['down', 'up']) await safari.act({ t, x: x / (w - 1), y: y / (h - 1) })
   await until('the field is in front', async () => (await field.ask('where')).active)
-  field.tell('clear')
+  await field.clear()
   const all = sentences.join(' ')
   const start = Date.now()
   await safari.run(async words => {
@@ -197,8 +197,7 @@ test('đo độ trễ từ lúc màn hình Mac đổi tới lúc Safari hiện',
 })
 
 test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
-  field.tell('clear')
-  await until('empty', () => field.text === '')
+  await field.clear()
   // A long text is on its way, and the app that gets it is slow.
   await safari.run(text => {
     document.getElementById('text').focus()
