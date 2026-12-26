@@ -10,8 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4]
-    name: typing ${{ matrix.machine }}
+        late: [60, 150, 400]
+    name: cleared ${{ matrix.late }} ms late
+    env:
+      LATE: ${{ matrix.late }}
     runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
@@ -91,11 +93,16 @@ jobs:
             console.log(`ROUND ${good ? 'good' : 'WRONG'}: ${entered} ms in Safari, done after ${Math.round((past.at(-1)?.at ?? 0) - start)} ms, ${past.length} changes, cleared as number ${i} after ${Math.round((past[i]?.at ?? 0) - start)} ms, shrinks: ${shrinks.slice(0, 12).join('; ') || 'none'} (${shrinks.length}), jumps: ${jumps.slice(0, 5).join('; ') || 'none'}, not active ${past.filter(m => m.active === false).length}, marked ${past.filter(m => m.marked).length}, picked ${past.filter(m => m.picked).length}, page ${JSON.stringify(page)}`)
             if (!good) console.log(`ROUND ends with ${JSON.stringify(field.text)}, story: ${past.map(m => `${Math.round(m.at - start)}:${m.text.length}${m.cleared ? 'c' : ''}${m.active === false ? 'x' : ''}`).join(' ')}`)
           """))
+          import os
+          edit('mac/Tests/live/hand.swift',
+               ('while let line = readLine() { DispatchQueue.main.async { self.obey(line) } }',
+                'while let line = readLine() {\n                if line == "clear" { usleep(%s000) }\n                DispatchQueue.main.async { self.obey(line) }\n            }' % os.environ['LATE']))
+          edit('mac/Tests/live/story.mjs', ("field.text === all, 25_000)", "field.text === all, 12_000)"))
           PY
       - run: mac/build.sh
       - run: |
           sudo safaridriver --enable
-          for i in $(seq 1 12); do
+          for i in $(seq 1 6); do
             node --test-reporter=spec --test-name-pattern='tắt sẵn|Safari thấy|chuột và bàn phím|gõ tiếng Việt' mac/Tests/live/story.mjs > one.txt 2>&1 || true
             grep -aE "^ROUND|^✖" one.txt | sort -u | sed "s/^/$i /"
           done
