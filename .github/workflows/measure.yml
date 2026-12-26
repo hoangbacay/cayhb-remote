@@ -6,30 +6,22 @@ permissions:
   contents: read
 
 jobs:
-  red:
-    runs-on: macos-15-intel
-    timeout-minutes: 30
-    steps:
-      - run: |
-          git init -q .
-          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" 778858eccaab7e0262c483e5f65f2c1e22161083
-          git checkout -q FETCH_HEAD
-          ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-      - run: mac/build.sh
-      - if: ${{ !cancelled() }}
-        run: |
-          sudo safaridriver --enable
-          CAYHB_LIVE=1 node --test-reporter=spec mac/Tests/live/story.mjs
-      - if: ${{ !cancelled() }}
-        run: swift test --package-path mac --filter EncoderTests
-
-  pace:
+  broken:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-15-intel, macos-15]
-        rate: [30, 60]
-    runs-on: ${{ matrix.machine }}
+        include:
+          - what: description
+            file: Seal.swift
+            cut: 's/SecCodeCheckValidity(app, \[\], nil) == errSecSuccess,//'
+          - what: file
+            file: Helper.swift
+            cut: 's/guard seal.fits(program) else { throw Seal.Broken() }//'
+          - what: running
+            file: Helper.swift
+            cut: 's/known = known || seal.fits(process.processIdentifier)/known = true/'
+    name: ${{ matrix.what }}
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - run: |
@@ -37,8 +29,35 @@ jobs:
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
           ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          sed -i '' 's/framesPerSecond = 30/framesPerSecond = ${{ matrix.rate }}/' mac/Sources/CayhbMac/Screen.swift
-          grep framesPerSecond mac/Sources/CayhbMac/Screen.swift
+          sed -i '' "$CUT" mac/Sources/CayhbMac/${{ matrix.file }}
+          git diff --stat | tail -1
+          git diff | grep '^[-+] '
+        env:
+          CUT: ${{ matrix.cut }}
+      - run: mac/build.sh
+      - if: ${{ matrix.what != 'running' }}
+        run: |
+          sudo safaridriver --enable
+          CAYHB_LIVE=1 node --test-reporter=spec --test-name-pattern='chương trình lạ' mac/Tests/live/story.mjs
+      - if: ${{ matrix.what == 'running' }}
+        run: CAYHB_HELPER="$PWD/build/cayhb-remote.app/Contents/MacOS/cayhb-helper" swift test --package-path mac --filter HelperTests
+
+  pace:
+    strategy:
+      fail-fast: false
+      matrix:
+        push: [learned, always]
+    name: pace ${{ matrix.push }}
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+          [ ${{ matrix.push }} = learned ] || sed -i '' 's/        if keeps {/        if true {/' mac/Sources/CayhbMac/Encoder.swift
+          git diff | grep '^[-+] ' || true
       - run: mac/build.sh
       - run: |
           sudo safaridriver --enable
