@@ -6,8 +6,12 @@ let address = "http://localhost:8787"
 
 /// The icon at the top of the screen and what opens below it.
 final class Menu: NSObject, NSMenuDelegate {
-    /// The network part does not run.
-    var broken = false { didSet { refresh() } }
+    /// Why the network part does not run.
+    enum Trouble: String {
+        case stopped = "Phần mạng không chạy. Thoát rồi mở lại ứng dụng."
+        case changed = "Tệp của ứng dụng đã bị thay đổi nên không chạy. Dựng lại rồi mở."
+    }
+    var trouble: Trouble? { didSet { refresh() } }
 
     private let control: Control
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -24,7 +28,7 @@ final class Menu: NSObject, NSMenuDelegate {
     func refresh() {
         let (symbol, text): (String, String)
         switch control.state {
-        case _ where broken: (symbol, text) = ("exclamationmark.triangle", "Phần mạng không chạy")
+        case _ where trouble != nil: (symbol, text) = ("exclamationmark.triangle", "Phần mạng không chạy")
         case .off: (symbol, text) = ("display", "Điều khiển từ xa đang tắt")
         case .waiting: (symbol, text) = ("display.and.arrow.down", "Điều khiển từ xa đang bật")
         case .controlled: (symbol, text) = ("record.circle.fill", "Máy này đang được điều khiển từ xa")
@@ -38,8 +42,8 @@ final class Menu: NSObject, NSMenuDelegate {
     /// The menu is made anew each time it opens.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        if broken {
-            menu.addItem(line("Phần mạng không chạy. Thoát rồi mở lại ứng dụng."))
+        if let trouble {
+            menu.addItem(line(trouble.rawValue))
         } else {
             addSwitch(to: menu)
         }

@@ -15,8 +15,14 @@ public final class Helper {
     }
 
     /// folder is where it keeps the remembered devices. receive is called for each message in turn,
-    /// lost once when the network part is gone. Both come on a thread of their own.
-    public func run(program: URL, folder: URL, receive: @escaping (Message) -> Void, lost: @escaping () -> Void) throws {
+    /// lost once when the network part is gone. Both come on a thread of their own. Throws
+    /// Seal.Broken if this is not the program that belongs to the app.
+    public func run(program: URL, seal: Seal, folder: URL, receive: @escaping (Message) -> Void, lost: @escaping () -> Void) throws {
+        guard seal.fits(program) else { throw Seal.Broken() }
+        try start(program: program, seal: seal, folder: folder, receive: receive, lost: lost)
+    }
+
+    func start(program: URL, seal: Seal, folder: URL, receive: @escaping (Message) -> Void, lost: @escaping () -> Void) throws {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
         process.arguments = Self.box(program: program.path, folder: folder.path) + ["-dir", folder.path]
         process.environment = [:]
@@ -24,7 +30,14 @@ public final class Helper {
         try process.run()
         Thread.detachNewThread { [process, output] in
             let reader = FrameReader(output.fileHandleForReading)
-            while let message = try? reader.next() { receive(message) }
+            // Another file may have taken its place just before it started. Once it speaks, the
+            // program that runs can be asked for, and the box lets it become no other one.
+            var known = false
+            while let message = try? reader.next() {
+                known = known || seal.fits(process.processIdentifier)
+                guard known else { break }
+                receive(message)
+            }
             process.terminate()
             lost()
         }

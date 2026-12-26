@@ -15,10 +15,10 @@ final class HelperTests: XCTestCase {
     }
 
     func testTheNetworkPartRunsInItsBox() throws {
-        guard let program = ProcessInfo.processInfo.environment["CAYHB_HELPER"] else { throw XCTSkip("the network part is not built") }
+        let (program, seal) = try built()
         let (codes, ready, lost) = (expectation(description: "code"), expectation(description: "ready"), expectation(description: "lost"))
         let helper = Helper()
-        try helper.run(program: URL(fileURLWithPath: program), folder: folder.appendingPathComponent("own"), receive: { message in
+        try helper.run(program: program, seal: seal, folder: folder.appendingPathComponent("own"), receive: { message in
             if message.t == "ready" { ready.fulfill() }
             if message.t == "pair-code", message.code?.count == 10 { codes.fulfill() }
         }, lost: { lost.fulfill() })
@@ -38,6 +38,51 @@ final class HelperTests: XCTestCase {
 
         _ = try run("/usr/bin/pkill", ["-KILL", "-P", "\(getpid())"]) // as if it had crashed
         wait(for: [lost], timeout: 10)
+    }
+
+    func testAnotherProgramIsNotHeard() throws {
+        let (_, seal) = try built()
+        let (source, own) = (folder.appendingPathComponent("other.c"), folder.appendingPathComponent("own"))
+        let other = own.appendingPathComponent("other")
+        // It is signed and says what the network part says first.
+        try #"""
+            #include <stdio.h>
+            #include <unistd.h>
+            int main(void) { fwrite("J\0\0\0\015{\"t\":\"ready\"}", 1, 18, stdout); fflush(stdout); pause(); }
+            """#.write(to: source, atomically: true, encoding: .utf8)
+        _ = try run("/usr/bin/cc", ["-o", other.path, source.path])
+        _ = try run("/usr/bin/codesign", ["--force", "--sign", "-", other.path])
+
+        XCTAssertThrowsError(try Helper().run(program: other, seal: seal, folder: own, receive: { _ in }, lost: {}))
+        for (seal, heard) in [(seal, false), (try Seal(hash: hash(of: other)), true)] {
+            // As if it had taken the place of the real one just after the look at the file.
+            let end = expectation(description: "heard: \(heard)")
+            try Helper().start(program: other, seal: seal, folder: own, receive: { message in
+                XCTAssertTrue(heard && message.t == "ready")
+                end.fulfill()
+            }, lost: { if !heard { end.fulfill() } })
+            wait(for: [end], timeout: 10)
+        }
+    }
+
+    /// The network part in the app that build.sh has made.
+    private func built() throws -> (program: URL, seal: Seal) {
+        guard let path = ProcessInfo.processInfo.environment["CAYHB_HELPER"] else { throw XCTSkip("the app is not built") }
+        let program = URL(fileURLWithPath: path)
+        return (program, try Seal(code(program.appendingPathComponent("../../..").standardized)))
+    }
+
+    private func code(_ file: URL) throws -> SecStaticCode {
+        var code: SecStaticCode?
+        XCTAssertEqual(SecStaticCodeCreateWithPath(file as CFURL, [], &code), errSecSuccess)
+        return try XCTUnwrap(code)
+    }
+
+    private func hash(of file: URL) throws -> String {
+        var facts: CFDictionary?
+        XCTAssertEqual(SecCodeCopySigningInformation(try code(file), [], &facts), errSecSuccess)
+        let hash = try XCTUnwrap((facts as? [CFString: Any])?[kSecCodeInfoUnique] as? Data)
+        return hash.map { String(format: "%02x", $0) }.joined()
     }
 
     func testTheBoxRefusesEverythingElse() throws {
