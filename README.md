@@ -11,6 +11,8 @@ Xem và điều khiển MacBook từ trình duyệt trên iPhone (iOS 16 trở l
 3. Gõ 6 số đó trên Mac, chọn **Nhớ thiết bị này** hoặc **Chỉ lần này**.
 4. Nếu nhớ, iPhone tạo khóa bằng Face ID, PC tạo khóa bằng Windows Hello (quét mặt, vân tay hoặc mã PIN). Lần sau mở trang và xác nhận là vào. PC dùng chung thì chọn **Chỉ lần này**.
 
+Cắm sạc và để mở nắp MacBook. Khi đang bật điều khiển từ xa và cắm sạc, Mac không tự ngủ. Dùng pin thì Mac ngủ như thường, và lúc ngủ không thiết bị nào vào được.
+
 Trong lúc bị điều khiển, Mac hiện dải đỏ có nút **Dừng**. Bấm Dừng là ngắt ngay và tắt truy cập cho tới khi chủ máy bật lại.
 
 ### Trên PC
@@ -33,7 +35,7 @@ Yêu cầu bắt buộc của dự án nằm trong [CLAUDE.md](CLAUDE.md).
 
 ## Dựng và kiểm tra
 
-Cần macOS 13 trở lên, Xcode Command Line Tools và Go 1.27.
+Cần macOS 13.5 trở lên, Xcode Command Line Tools 15.1 trở lên và Go 1.27. macOS 13 chỉ nhận Command Line Tools tới bản 15.1.
 
 ```sh
 mac/build.sh
