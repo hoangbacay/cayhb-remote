@@ -242,23 +242,41 @@ test('chương trình lạ nằm ở chỗ của phần mạng thì không đư�
   app.kill('SIGKILL')
   await gone()
   const mark = join(folder, 'stranger')
-  const bundle = join(temporary, 'cayhb-remote.app')
-  const stranger = join(bundle, 'Contents/MacOS/cayhb-helper')
-  cpSync(join(root, 'build/cayhb-remote.app'), bundle, { recursive: true })
-  execFileSync('cc', ['-x', 'c', '-', '-o', stranger], {
-    input: `#include <stdio.h>\n#include <unistd.h>\nint main(void) { fclose(fopen("${mark}", "w")); pause(); }\n`,
-  })
-  execFileSync('codesign', ['--force', '--sign', '-', stranger], { stdio: 'ignore' })
-  const hash = execFileSync('sh', ['-c', 'codesign -dvvv "$0" 2>&1 | sed -n s/^CDHash=//p', stranger], { encoding: 'utf8' }).trim()
-  assert.match(hash, /^[0-9a-f]{40}$/)
-  for (const alsoTheDescription of [false, true]) {
-    if (alsoTheDescription) execFileSync('plutil', ['-replace', 'CayhbHelper', '-string', hash, join(bundle, 'Contents/Info.plist')])
+  const built = join(root, 'build/cayhb-remote.app')
+  const [bundle, other] = ['cayhb-remote.app', 'other.app'].map(name => join(temporary, name))
+  const put = (from, to) => {
+    rmSync(to, { recursive: true, force: true })
+    cpSync(from, to, { recursive: true })
+  }
+  const refuses = async (stranger, atTheStart = () => {}) => {
     rmSync(mark, { force: true })
     app = spawn(join(bundle, 'Contents/MacOS/cayhb-remote'), { stdio: 'inherit' })
+    app.kill('SIGSTOP')
+    atTheStart()
+    app.kill('SIGCONT')
     await pause(5000)
     const ran = existsSync(mark)
     if (!ran) hand('menu', app.pid, 'Tệp của ứng dụng đã bị thay đổi nên không chạy. Dựng lại rồi mở.')
     app.kill('SIGKILL')
-    assert.ok(!ran, `the app ran a stranger, description changed too: ${alsoTheDescription}`)
+    assert.ok(!ran, `the app ran ${stranger}`)
   }
+
+  put(built, bundle)
+  const program = join(bundle, 'Contents/MacOS/cayhb-helper')
+  execFileSync('cc', ['-x', 'c', '-', '-o', program], {
+    input: `#include <stdio.h>\n#include <unistd.h>\nint main(void) { fclose(fopen("${mark}", "w")); pause(); }\n`,
+  })
+  execFileSync('codesign', ['--force', '--sign', '-', program], { stdio: 'ignore' })
+  await refuses('a stranger')
+
+  const hash = execFileSync('sh', ['-c', 'codesign -dvvv "$0" 2>&1 | sed -n s/^CDHash=//p', program], { encoding: 'utf8' }).trim()
+  assert.match(hash, /^[0-9a-f]{40}$/)
+  execFileSync('plutil', ['-replace', 'CayhbHelper', '-string', hash, join(bundle, 'Contents/Info.plist')])
+  await refuses('a stranger that is in the description')
+
+  // An app that is in order, but not the one that runs.
+  put(bundle, other)
+  execFileSync(join(root, 'mac/sign.sh'), [other], { stdio: 'ignore' })
+  put(built, bundle)
+  await refuses('a stranger from another app that took the place of all its files', () => put(other, bundle))
 })
