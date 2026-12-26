@@ -10,24 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-14, macos-26]
+        os: [macos-15-intel, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - run: |
           git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
           measure/mac.sh
-  iphone:
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - run: |
-          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
-          sudo mdutil -a -i off > /dev/null
-          phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
-          echo "CAYHB_IPHONE=$phone" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$phone" -b | tail -1
-          xcrun simctl spawn "$phone" defaults write -g AppleKeyboards -array "vi_VN-Telex@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
-          xcrun simctl spawn "$phone" defaults write -g AppleKeyboardsExpanded -int 1
-          sleep 60
-      - run: node measure/iphone/run.mjs
