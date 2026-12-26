@@ -25,9 +25,14 @@ class Hand {
   wait(ms) {
     this.now += ms
     for (const job of this.jobs.filter(j => j.at <= this.now)) {
-      job.fn?.()
+      job.fn?.(this.now)
       job.fn = null
     }
+    return this
+  }
+  // Lets time go by as it does, a picture after the other.
+  watch(ms) {
+    for (const end = this.now + ms; this.now < end;) this.wait(16)
     return this
   }
   down(...at) { this.pad.start(at.map(([x, y], i) => ({ id: i + 1, x, y })), this.now); return this }
@@ -115,6 +120,64 @@ test('two fingers scroll and the page follows them', () => {
   const down = hand.sent.reduce((sum, m) => sum + m.y, 0)
   assert.ok(down > 80 * 1440 / 390 && down < 100 * 1440 / 390 + 1, `scrolled ${down} points`)
   assert.ok(hand.sent.every(m => Math.abs(m.x) < 1 && Math.abs(m.y) <= 1000))
+})
+
+// Two fingers push the page up by 100, at this many CSS pixels a millisecond, and lift one after the other.
+function flick(speed, rest = 0) {
+  const hand = new Hand().down([100, 400], [200, 400])
+  for (let i = 1; i <= 10; i++) hand.wait(10 / speed).to([100, 400 - 10 * i], [200, 400 - 10 * i])
+  hand.wait(rest).up(1).wait(8).up(2)
+  hand.sent.length = 0
+  return hand
+}
+const scrolled = hand => hand.sent.splice(0).reduce((sum, m) => sum + m.y, 0)
+
+test('after a flick the page goes on, slower and slower, and stops', () => {
+  const hand = flick(1)
+  const parts = Array.from({ length: 10 }, () => scrolled(hand.watch(160)))
+  assert.ok(parts.every((part, i) => part > 0 && (i === 0 || part < parts[i - 1])), `scrolled ${parts}`)
+  assert.ok(parts[0] > 0.8 * 160 * 1440 / 390, `it starts as fast as the fingers were, ${parts[0]}`)
+  hand.watch(3000)
+  scrolled(hand)
+  hand.watch(1000)
+  assert.equal(hand.kinds(), '')
+})
+
+test('a faster flick goes further', () => {
+  const far = speed => scrolled(flick(speed).watch(5000)) * 390 / 1440
+  assert.ok(Math.abs(far(1) - 500) < 40, `${far(1)}`)
+  assert.ok(Math.abs(far(3) - 1500) < 80, `${far(3)}`)
+})
+
+test('fingers that stand still before they lift, or hardly move, do not flick', () => {
+  assert.equal(flick(1, 150).watch(1000).kinds(), '')
+  assert.equal(flick(0.05).watch(1000).kinds(), '')
+})
+
+test('a touch stops the page and does nothing else, but may move the pointer', () => {
+  const tap = flick(1).watch(200)
+  tap.sent.length = 0
+  assert.equal(tap.down([100, 300]).wait(60).up(1).watch(1000).kinds(), '')
+  assert.equal(tap.down([100, 300]).wait(60).up(1).kinds(), 'down up', 'the next one is a click again')
+
+  const hold = flick(1).watch(200)
+  hold.sent.length = 0
+  assert.equal(hold.down([100, 300]).wait(1000).up(1).kinds(), '')
+
+  const both = flick(1).watch(200)
+  both.sent.length = 0
+  assert.equal(both.down([100, 300], [200, 300]).wait(60).up(1, 2).kinds(), '')
+
+  const slide = flick(1).watch(200)
+  slide.sent.length = 0
+  assert.match(slide.down([100, 300]).slide(100, 300, 160, 300).up(1).kinds(), /^move( move)+$/)
+})
+
+test('a page that goes on stops when the touch is taken away or the Mac is out of reach', () => {
+  const hand = flick(1).watch(200)
+  hand.sent.length = 0
+  hand.pad.cancel()
+  assert.equal(hand.watch(1000).kinds(), '')
 })
 
 test('pinching zooms from 1 to 4 and the pointer stays in view', () => {

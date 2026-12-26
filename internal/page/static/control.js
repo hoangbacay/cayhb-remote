@@ -33,7 +33,7 @@ export function control(token, over) {
   const pad = new Trackpad({
     send: act,
     later: (fn, ms) => {
-      const timer = setTimeout(() => { fn(); draw() }, ms)
+      const timer = setTimeout(() => { fn(performance.now()); draw() }, ms)
       return () => clearTimeout(timer)
     },
   })
@@ -228,6 +228,7 @@ export function control(token, over) {
   function end(reason) {
     if (listeners.signal.aborted) return
     listeners.abort()
+    pad.cancel()
     line.close()
     rest()
     clearTimeout(resting)

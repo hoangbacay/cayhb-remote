@@ -539,6 +539,13 @@ story('cử chỉ trên hình', async (mac, phone) => {
   await mac.until('scrolling', () => mac.inputs.length >= 6)
   assert.ok(mac.inputs.every(i => i.t === 'wheel' && i.y > 0))
   mac.kinds()
+  await pause(300)
+  const way = mac.inputs.splice(0).map(i => (assert.equal(i.t, 'wheel'), i.y))
+  assert.ok(way.length > 8 && way[0] > way.at(-1) && way.at(-1) > 0, `after the fingers have lifted it goes on, slower and slower: ${way}`)
+  await phone.tap(50, 500)
+  mac.kinds()
+  await pause(300)
+  assert.equal(mac.kinds(), '', 'a touch stops it and does nothing else')
 
   await phone.touch('touchStart', [100, 300], [160, 300])
   await phone.touch('touchEnd')

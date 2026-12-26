@@ -9,6 +9,13 @@ const MOST_ZOOM = 4
 const MARGIN = 0.2 // part of the glass at each edge where the picture starts to move
 const MOST_WHEEL = 1000
 
+// After a flick the page goes on and slows down as on an iPhone. Speeds are CSS pixels in a ms.
+const RECENT = 100 // ms before the fingers lift that tell how fast they were
+const FLICK = 0.1 // slower fingers just stop
+const END = 0.02
+const SLOWER = Math.log(0.998) // in a ms
+const STEP = 16 // ms
+
 const between = (low, value, high) => Math.min(Math.max(value, low), high)
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const short = value => Math.round(value * 1e5) / 1e5
@@ -31,8 +38,11 @@ export class Trackpad {
   #last = 0
   #stay = () => {} // stops the timer that grabs
   #mouse = null // button that is held
+  #trail = [] // where two scrolling fingers have been lately
+  #halt = null // stops a page that goes on after a flick
 
-  // send(message, sure) takes actions; later(fn, ms) starts a timer and returns how to stop it.
+  // send(message, sure) takes actions; later(fn, ms) starts a timer and returns how to stop it. fn gets
+  // the time by the clock of the touches.
   constructor({ send, later }) {
     this.#send = send
     this.#later = later
@@ -64,17 +74,21 @@ export class Trackpad {
   start(points, t) {
     for (const p of points) this.#fingers.set(p.id, p)
     if (this.#mode === 'hold') return
+    const caught = Boolean(this.#halt) // such a touch only stops the page, or moves the pointer
+    this.#halt?.()
+    this.#trail = []
     const count = this.#fingers.size
     const fresh = this.#mode === 'idle' || this.#mode === 'still'
     this.#stay()
     if (count === 1 && this.#mode === 'idle') {
       this.#mode = 'still'
       this.#from = points[0]
-      this.#began = this.#last = t
-      this.#stay = this.#later(() => this.#grab(), HOLD)
+      this.#began = caught ? -Infinity : t
+      this.#last = t
+      if (!caught) this.#stay = this.#later(() => this.#grab(), HOLD)
     } else if (count === 2 && (fresh || this.#mode === 'point')) {
       if (this.#mode === 'idle') this.#began = t
-      if (!fresh) this.#began = -Infinity // too late for a tap
+      if (!fresh || caught) this.#began = -Infinity // too late for a tap
       this.#mode = 'two'
       this.#from = this.#pair()
     } else {
@@ -102,7 +116,7 @@ export class Trackpad {
       if (now && finger) this.#point(now.x - finger.x, now.y - finger.y, t - this.#last)
       this.#last = t
     } else if (pair && ['two', 'scroll', 'pinch'].includes(this.#mode)) {
-      this.#both(pair, this.#pair())
+      this.#both(pair, this.#pair(), t)
     }
   }
 
@@ -125,11 +139,13 @@ export class Trackpad {
     if (mode === 'still' && tapped) this.#click(0)
     if (mode === 'two' && tapped) this.#click(1)
     if (mode === 'point') this.#sendMove(true)
+    this.#flick(t)
   }
 
   // The system took the touch away, or the page is no longer in front.
   cancel() {
     this.#stay()
+    this.#halt?.()
     const held = this.#mode === 'hold'
     this.#fingers.clear()
     this.#mode = 'idle'
@@ -210,7 +226,7 @@ export class Trackpad {
     this.#sendMove(false)
   }
 
-  #both(before, now) {
+  #both(before, now, t) {
     if (this.#mode === 'two') {
       if (Math.abs(now.apart - this.#from.apart) > PINCH) {
         this.#mode = 'pinch'
@@ -227,9 +243,37 @@ export class Trackpad {
       this.#zoom = zoom
       this.#show()
     } else {
-      // What lies under the fingers goes with them.
-      const points = this.#screen.w / (this.#fit().width * this.#zoom)
-      this.wheel((before.x - now.x) * points, (before.y - now.y) * points)
+      this.#scroll(before.x - now.x, before.y - now.y)
+      this.#trail = [...this.#trail.filter(place => t - place.t <= RECENT), { ...now, t }]
+    }
+  }
+
+  // What lies under the fingers goes with them.
+  #scroll(x, y) {
+    const points = this.#screen.w / (this.#fit().width * this.#zoom)
+    this.wheel(x * points, y * points)
+  }
+
+  #flick(t) {
+    const [first, last] = [this.#trail[0], this.#trail.at(-1)]
+    this.#trail = []
+    if (!first || last.t === first.t || t - last.t > RECENT) return
+    const speed = way => way / (last.t - first.t)
+    const [x, y] = [speed(first.x - last.x), speed(first.y - last.y)]
+    if (Math.hypot(x, y) > FLICK) this.#goOn(x, y, t)
+  }
+
+  #goOn(x, y, since) {
+    const stop = this.#later(t => {
+      this.#halt = null
+      const left = Math.exp(SLOWER * (t - since))
+      const way = (left - 1) / SLOWER
+      this.#scroll(x * way, y * way)
+      if (Math.hypot(x, y) * left > END) this.#goOn(x * left, y * left, t)
+    }, STEP)
+    this.#halt = () => {
+      stop()
+      this.#halt = null
     }
   }
 
