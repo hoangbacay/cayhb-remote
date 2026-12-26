@@ -1,10 +1,10 @@
 # Bàn giao cayhb-remote
 
-**Cập nhật 25/12/2026 · Bản thử · Chưa chạy trên MacBook, iPhone và PC thật, chưa ra Internet**
+**Cập nhật 26/12/2026 · Bản thử · Chưa chạy trên MacBook, iPhone và PC thật, chưa ra Internet**
 
 Mục tiêu: chủ máy dùng Safari trên iPhone hoặc trình duyệt trên PC để xem và điều khiển MacBook của mình, gõ đúng tiếng Việt, phản hồi nhanh, không ai khác vào được.
 
-Đọc theo thứ tự: [yêu cầu bắt buộc và kết quả kiểm chứng](CLAUDE.md), [thiết kế đã duyệt](docs/superpowers/specs/2026-12-24-iphone-browser-remote-design.md), [kế hoạch](docs/superpowers/plans/2026-12-24-iphone-browser-remote.md), [những điều Claude tự quyết khi làm](docs/superpowers/plans/2026-12-24-decisions.md). Phần cho PC có [thiết kế](docs/superpowers/specs/2026-12-25-pc-browser-design.md) và [kế hoạch](docs/superpowers/plans/2026-12-25-pc-browser.md) riêng.
+Đọc theo thứ tự: [yêu cầu bắt buộc và kết quả kiểm chứng](CLAUDE.md), [thiết kế đã duyệt](docs/superpowers/specs/2026-12-24-iphone-browser-remote-design.md), [kế hoạch](docs/superpowers/plans/2026-12-24-iphone-browser-remote.md), [những điều Claude tự quyết khi làm](docs/superpowers/plans/2026-12-24-decisions.md). Phần cho PC có [thiết kế](docs/superpowers/specs/2026-12-25-pc-browser-design.md) và [kế hoạch](docs/superpowers/plans/2026-12-25-pc-browser.md) riêng. [Bản cho MacBook Intel chạy macOS 13](docs/superpowers/specs/2026-12-26-intel-macbook-design.md) ghi chỗ nào của máy thật khác máy ảo.
 
 ## Ranh giới đang có hiệu lực
 
@@ -52,7 +52,7 @@ Bài trình duyệt `test/e2e.mjs` không chạy trên GitHub, phải chạy tay
 
 - Trang chỉ mở được ngay trên máy Mac, tại `http://localhost:8787`. iPhone và PC chưa vào được cho tới khi có bước 2 bên dưới.
 - Safari không giữ cookie an toàn trên địa chỉ không mã hóa `http://localhost` ([lỗi của WebKit](https://bugs.webkit.org/show_bug.cgi?id=281149)). Vì vậy khi thử ngay trên máy Mac, Safari vào được nhưng không nhớ được thiết bị, còn Chrome thì nhớ. Khi trang có địa chỉ mã hóa ở bước 2 thì không còn vướng.
-- Mac đang ngủ thì không gọi dậy được. Trong phiên, Mac được giữ thức.
+- Mac đang ngủ thì không gọi dậy được. Trong phiên, Mac được giữ thức. Đang bật truy cập mà chưa có phiên thì Mac chỉ được giữ thức khi cắm sạc. Gập nắp thì chưa biết, phải thử trên máy thật.
 - Con trỏ trên iPhone luôn là mũi tên. Chữ đang gõ hiện trên iPhone, kể cả mật khẩu.
 - macOS tự sửa chữ gõ từ iPhone giống như khi gõ bằng bàn phím của Mac, tùy ứng dụng: từ không dấu được thêm dấu ("duong" thành "đường"), nháy thẳng thành nháy cong, hai gạch nối thành gạch dài, hai dấu cách thành dấu chấm. Tiếng Việt gõ đủ dấu thì không bị đổi. Muốn tắt thì vào Cài đặt hệ thống, mục Bàn phím, sửa phần nhập văn bản. Nếu macOS vừa đổi độ dài của một từ mà sửa lại từ đó trên iPhone thì có thể xóa lệch một ký tự.
 - Mật khẩu có chữ có dấu, hay ký tự không nằm trên bàn phím Latinh của Mac, có thể thiếu một đoạn nếu ngừng tay khoảng 1 giây giữa chừng. Lúc đó macOS mở ô gợi ý mật khẩu và nuốt đoạn kế tiếp. Mật khẩu chỉ có chữ không dấu, số và dấu thường thì không bị.

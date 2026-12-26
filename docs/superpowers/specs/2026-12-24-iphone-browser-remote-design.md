@@ -64,7 +64,7 @@ Chủ máy dùng iPhone để xem và điều khiển MacBook khi không ngồi 
 - Không thêm được thiết bị trong lúc có phiên điều khiển, để người điều khiển từ xa không tự duyệt thêm máy.
 - Chỉ một thiết bị điều khiển tại một thời điểm. Cùng thiết bị vào lại thì thay phiên cũ.
 - Người lạ thử sai chỉ bị chặn theo địa chỉ của họ. Thiết bị đã nhớ có hạn mức riêng nên không bị khóa lây.
-- Máy chỉ được giữ thức khi đang có phiên.
+- Máy chỉ được giữ thức khi đang có phiên. Từ 26/12/2026 thì cả khi đang bật truy cập và cắm sạc, xem [bản cho MacBook Intel](2026-12-26-intel-macbook-design.md).
 - Danh sách thiết bị và khóa nằm trong `~/Library/Application Support/cayhb-remote`, chỉ tài khoản chủ máy đọc được.
 - Kiểm tra chữ ký Face ID bằng thư viện chuẩn của Go, để không thêm thư viện ngoài.
 
