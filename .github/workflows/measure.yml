@@ -7,95 +7,130 @@ permissions:
 
 jobs:
   face:
-    name: when does Safari say there is no Face ID ${{ matrix.n }}
+    name: create the key again and again, waiting first ${{ matrix.wait }}
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        wait: [true, false]
+    env:
+      CAYHB_LIVE: 1
     steps:
-      - name: Start an iPhone as the test does
+      - name: Get the code
         run: |
-          phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
-          echo "phone=$phone" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$phone" -b | tail -1
-      - name: Ask
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Create the key again and again
         run: |
-          cat > face.mjs <<'JS'
-          // When does Safari on the pretend iPhone say that there is no Face ID? The page asks every half second.
-          import { execFile, spawn } from 'node:child_process'
-          import { createServer } from 'node:http'
-          import { promisify } from 'node:util'
-          const phone = process.env.phone
-          const name = 'com.apple.BiometricKit.enrollmentChanged'
-          const began = Date.now()
-          const say = (...words) => console.log(`FACE ${((Date.now() - began) / 1000).toFixed(1)}s`, ...words)
-          const pause = ms => new Promise(done => setTimeout(done, ms))
-          const run = async (program, ...args) => {
-            try { return (await promisify(execFile)(program, args, { timeout: 90_000 })).stdout.trim() } catch (e) { return `(${String(e.stderr || e.code || e).trim().slice(0, 160)})` }
-          }
-          const inside = (...args) => run('xcrun', 'simctl', 'spawn', phone, ...args)
-          let able = 'nothing yet', heard = 0
-          createServer((from, to) => {
-            if (from.method === 'POST') {
-              let body = ''
-              from.on('data', part => body += part).on('end', () => {
-                heard = Date.now()
-                if (body !== able) say(`Safari: ${able} -> ${body}`)
-                able = body
-                to.end()
-              })
-              return
-            }
-            to.setHeader('Content-Type', 'text/html')
-            to.end(`<title>face</title><script>
-              setInterval(async () => {
-                let answer
-                try { answer = window.PublicKeyCredential ? String(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()) : 'no keys here' } catch (e) { answer = String(e) }
-                fetch('/', { method: 'POST', body: answer })
-              }, 500)</script>`)
-          }).listen(8080, '127.0.0.1')
-          const look = async what => say(`${what}: state ${(await inside('notifyutil', '-g', name)).split(' ').at(-1)}, Safari ${able}, heard ${((Date.now() - heard) / 1000).toFixed(1)}s ago`)
-          const daemons = async () => (await inside('launchctl', 'list')).split('\n').filter(l => /iometric|coreauth|AuthenticationServices|passkey|webauthn/i.test(l)).map(l => l.trim().split(/\s+/))
+          python3 - <<'PY'
+          # Makes the phone create its key again and again, and says why it could not.
+          def edit(path, *pairs):
+              s = open(path).read()
+              for old, new in pairs:
+                  assert s.count(old) == 1, (path, s.count(old), old[:90])
+                  s = s.replace(old, new)
+              open(path, 'w').write(s)
 
-          await look('at first')
-          for (let i = 0; i < 4 && !heard; i++) {
-            say('open', await run('xcrun', 'simctl', 'openurl', phone, 'http://localhost:8080'))
-            for (let k = 0; k < 40 && !heard; k++) await pause(500)
-          }
-          await look('Safari is there')
-          await inside('notifyutil', '-s', name, '1')
-          await look('set')
-          await inside('notifyutil', '-p', name)
-          await look('posted')
-          for (let i = 0; i < 5; i++) { await pause(5000); await look('later') }
-          say('daemons', JSON.stringify(await daemons()))
-          for (const held of [false, true]) {
-            let holder
-            if (held) {
-              holder = spawn('xcrun', ['simctl', 'spawn', phone, 'notifyutil', '-w', name], { stdio: 'ignore' })
-              await pause(3000)
-              await inside('notifyutil', '-s', name, '1'); await inside('notifyutil', '-p', name)
-              await pause(5000)
-              await look('HELD by a program that only waits')
+          edit('internal/page/static/app.js', (
+          """    key = await create(question.challenge, $('name').value)
+            } catch {
+          """,
+          """    const t = Date.now()
+              key = await create(question.challenge, $('name').value).catch(e => {
+                fetch('/note?' + encodeURIComponent(`create failed after ${Date.now() - t} ms: ${e.name}: ${e.message}`), { method: 'POST' })
+                throw e
+              })
+              fetch('/note?' + encodeURIComponent(`create worked after ${Date.now() - t} ms, able ${await able()}`), { method: 'POST' })
+            } catch {
+          """))
+          edit('mac/Tests/live/iphone.mjs', (
+          """  const { method, url: path, headers } = from
+          """,
+          """  const { method, url: path, headers } = from
+            if (path.startsWith('/note?')) {
+              does.note(`page: ${decodeURIComponent(path.slice(6))}`)
+              return to.end()
             }
-            for (const [pid, , label] of await daemons()) {
-              if (!/^\d+$/.test(pid)) continue
-              say(`${held ? 'held: ' : ''}kill ${label}`, await run('kill', '-9', pid))
-              await pause(4000)
-              await look('after that')
-            }
-            const all = (await daemons()).filter(([pid]) => /^\d+$/.test(pid))
-            say(`${held ? 'held: ' : ''}kill all at once ${all.map(d => d[2])}`)
-            await run('kill', '-9', ...all.map(d => d[0]))
-            await pause(5000)
-            await look('after that')
-            await inside('notifyutil', '-s', name, '1'); await look('set again'); await inside('notifyutil', '-p', name)
-            await pause(5000)
-            await look('posted again')
-            holder?.kill()
-          }
-          process.exit(0)
-          JS
-          node face.mjs
+            if (strange) delete headers.cookie
+          """), (
+          """const TONES = {""",
+          """let strange = false
+          const TONES = {"""), (
+          """const does = {
+          """,
+          """const does = {
+            note: text => console.log(`LOOP ${new Date().toISOString().slice(11, 23)} ${text}`),
+            stranger: () => { strange = true },
+            async report() {
+              does.note(`state ${await inside('notifyutil', '-g', 'com.apple.BiometricKit.enrollmentChanged').catch(String)}`)
+              const said = await run('xcrun', ['simctl', 'spawn', iphone, 'log', 'show', '--last', '75s', '--style', 'compact', '--info', '--predicate',
+                'process CONTAINS "AuthenticationServices" OR process == "coreauthd" OR subsystem CONTAINS "LocalAuthentication" OR subsystem CONTAINS "iometric" OR category CONTAINS "WebAuthn"'],
+                { timeout: 60_000, maxBuffer: 1 << 26 }).catch(String)
+              const lines = said.split('\\n')
+              does.note(`${lines.length} lines in its log`)
+              for (const l of lines.filter(l => /rror|ail|ancel|nroll|imeout|imed out|nvalid|atch|olicy|deni|not /.test(l)).slice(-110)) console.log(`LOG ${l.slice(0, 330)}`)
+            },
+          """), (
+          """  '-derivedDataPath', 'build/phone', '-parallel-testing-enabled', 'NO',
+          """,
+          """  '-derivedDataPath', 'build/phone', '-parallel-testing-enabled', 'NO',
+            '-only-testing:Phone/Phone/test1IsLetInForOnce', '-only-testing:Phone/Phone/testLoopFace',
+          """))
+          edit('mac/Tests/live/iphone/Phone.swift', (
+          """    func test9StopOnTheMac() {""",
+          """    func testLoopFace() {
+                  mac("stranger")
+                  var inside = true
+                  let began = Date()
+                  for i in 1...12 where Date().timeIntervalSince(began) < 540 {
+                      if inside { page.buttons["Thoát"].tap() }
+                      mac("keep \\(enterCode())")
+                      let make = page.buttons["Tạo khóa Face ID"]
+                      see(make)
+                      make.tap()
+                      let go = XCUIApplication(bundleIdentifier: "com.apple.springboard").otherElements["ASAuthorizationControllerContinueButton"]
+                      see(go)
+                      mac("note round \\(i): Continue is there")
+                      go.tap()
+                      mac("note round \\(i): tapped")
+                      inside = false
+                      let end = Date() + 40
+                      while !inside, Date() < end {
+                          mac("face")
+                          inside = field.waitForExistence(timeout: 3)
+                      }
+                      mac("note ROUND \\(i) \\(inside ? "good" : "BAD")")
+                      if !inside {
+                          mac("report")
+                          mac("note the page says \\(page.staticTexts.allElementsBoundByIndex.map(\\.label).joined(separator: " | "))")
+                          if go.exists { mac("note the window with Continue is still there") }
+                      }
+                  }
+              }
+
+              func test9StopOnTheMac() {"""))
+          PY
+      - name: Use the newest Go that is installed here
+        run: ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: Build the Mac app
+        run: mac/build.sh
+      - name: Start an iPhone with a Vietnamese keyboard
+        run: |
+          sudo mdutil -a -i off > /dev/null # macOS would use more than a third of this machine to index new files
+          phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
+          echo "CAYHB_IPHONE=$phone" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$phone" -b | tail -1
+          xcrun simctl spawn "$phone" defaults write -g AppleKeyboards -array "vi_VN-Telex@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
+          xcrun simctl spawn "$phone" defaults write -g AppleKeyboardsExpanded -int 1 # or the list does not count
+      - name: Wait until the new iPhone is done with itself
+        if: ${{ matrix.wait }}
+        run: |
+          for _ in $(seq 30); do
+            idle=$(top -l 2 -s 5 -n 0 | awk '/^CPU usage/ { idle = int($7) } END { print idle }')
+            echo "$idle % idle"
+            [ "$idle" -lt 60 ] || break
+          done
+      - name: Go the whole way with an iPhone
+        run: node mac/Tests/live/iphone.mjs
