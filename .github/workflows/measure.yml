@@ -6,31 +6,98 @@ permissions:
   contents: read
 
 jobs:
-  swapped:
+  typing:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - what: as it is
-            cut: ''
-          - what: without the check of itself
-            cut: 's/SecCodeCheckValidity(app, \[\], nil) == errSecSuccess,//'
-    name: ${{ matrix.what }}
+        machine: [1, 2, 3, 4]
+    name: typing ${{ matrix.machine }}
     runs-on: macos-15-intel
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - run: |
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
           ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          sed -i '' "$CUT" mac/Sources/CayhbMac/Seal.swift
-          git diff | grep '^[-+] ' || true
-        env:
-          CUT: ${{ matrix.cut }}
+          python3 - <<'PY'
+          def edit(path, *pairs):
+              s = open(path).read()
+              for old, new in pairs:
+                  assert s.count(old) == 1, (path, s.count(old), old[:80])
+                  s = s.replace(old, new)
+              open(path, 'w').write(s)
+
+          edit('mac/Tests/live/hand.swift',
+               ('func textDidChange(_ notification: Notification) { say(["text": text.string]) }',
+                'func textDidChange(_ notification: Notification) { say(["text": text.string, "at": Date().timeIntervalSince1970 * 1000, "active": NSApp.isActive, "marked": text.hasMarkedText(), "from": text.selectedRange().location, "picked": text.selectedRange().length]) }'),
+               ('            say(["text": ""])',
+                '            say(["text": "", "cleared": true, "at": Date().timeIntervalSince1970 * 1000])'))
+          edit('mac/Tests/live/tools.mjs',
+               ("import { mkdtempSync, readFileSync, rmSync } from 'node:fs'", "import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'"),
+               ("export const tool = join(temporary, 'hand')", "export const tool = '/tmp/hand-of-the-owner'"),
+               ("export function begin() {\n", "export function begin() {\n  if (existsSync(tool)) return\n"),
+               ("      if ('text' in m) this.text = m.text\n", "      if ('text' in m) {\n        this.text = m.text\n        this.history.push(m)\n      }\n"),
+               ("  text = ''\n", "  text = ''\n  history = []\n"))
+          edit('mac/Tests/live/story.mjs',
+               ("""  await safari.run(async words => {
+              document.getElementById('text').focus()
+              for (const word of words) {
+                document.execCommand('insertText', false, word)
+                await new Promise(done => setTimeout(done, 15))
+              }
+              document.getElementById('text').blur()
+            }, all.match(/\\S+ ?/g))
+            const entered = Date.now() - start
+            await until('all sentences', () => field.text === all, 60_000).catch(() => assert.equal(field.text, all))
+          """, """  field.history.length = 0
+            const page = await safari.run(async words => {
+              const box = document.getElementById('text')
+              const log = []
+              const sent = []
+              const { send } = window.wire
+              window.wire.send = function (m, sure) {
+                if (m.t !== 'move') sent.push([Math.round(performance.now()), m.t, m.s ?? m.n ?? m.k ?? ''])
+                return send.call(this, m, sure)
+              }
+              const first = [document.activeElement === box, box.value]
+              box.focus()
+              let before = box.value
+              const t0 = performance.now()
+              let last = t0
+              let longest = 0
+              for (const word of words) {
+                longest = Math.max(longest, performance.now() - last)
+                last = performance.now()
+                const state = [document.activeElement === box, box.selectionStart, box.selectionEnd, box.value.length]
+                if (box.value !== before || !state[0] || state[1] !== state[3] || state[2] !== state[3]) log.push(['before', Math.round(performance.now() - t0), word, ...state])
+                document.execCommand('insertText', false, word)
+                if (box.value !== before + word) log.push(['after', Math.round(performance.now() - t0), word, box.value.length])
+                before = box.value
+                await new Promise(done => setTimeout(done, 15))
+              }
+              box.blur()
+              return {
+                first, log, longest: Math.round(longest), whole: box.value === words.join(''), odd: sent.filter(([, t]) => t !== 'text').map(([at, ...m]) => [Math.round(at - t0), ...m]),
+                texts: sent.filter(([, t]) => t === 'text').map(([, , s]) => s).join('') === words.join(''),
+              }
+            }, all.match(/\\S+ ?/g))
+            const entered = Date.now() - start
+            const good = await until('all sentences', () => field.text === all, 25_000).then(() => true, () => false)
+            const past = field.history
+            const i = past.findIndex(m => m.cleared)
+            const shrinks = past.flatMap((m, n) => n && m.text.length < past[n - 1].text.length ? [`${past[n - 1].text.length}>${m.text.length}${m.cleared ? ' by clear' : ''} at ${Math.round(m.at - start)}`] : [])
+            const jumps = past.flatMap((m, n) => n && m.text.length > past[n - 1].text.length + 20 ? [`${past[n - 1].text.length}>${m.text.length} at ${Math.round(m.at - start)}`] : [])
+            console.log(`ROUND ${good ? 'good' : 'WRONG'}: ${entered} ms in Safari, done after ${Math.round((past.at(-1)?.at ?? 0) - start)} ms, ${past.length} changes, cleared as number ${i} after ${Math.round((past[i]?.at ?? 0) - start)} ms, shrinks: ${shrinks.slice(0, 12).join('; ') || 'none'} (${shrinks.length}), jumps: ${jumps.slice(0, 5).join('; ') || 'none'}, not active ${past.filter(m => m.active === false).length}, marked ${past.filter(m => m.marked).length}, picked ${past.filter(m => m.picked).length}, page ${JSON.stringify(page)}`)
+            if (!good) console.log(`ROUND ends with ${JSON.stringify(field.text)}, story: ${past.map(m => `${Math.round(m.at - start)}:${m.text.length}${m.cleared ? 'c' : ''}${m.active === false ? 'x' : ''}`).join(' ')}`)
+          """))
+          PY
       - run: mac/build.sh
       - run: |
           sudo safaridriver --enable
-          CAYHB_LIVE=1 node --test-reporter=spec --test-name-pattern='chương trình lạ' mac/Tests/live/story.mjs
-      - if: ${{ !cancelled() && matrix.what == 'as it is' }}
-        run: swift test --package-path mac --filter EncoderTests
+          for i in $(seq 1 12); do
+            node --test-reporter=spec --test-name-pattern='tắt sẵn|Safari thấy|chuột và bàn phím|gõ tiếng Việt' mac/Tests/live/story.mjs > one.txt 2>&1 || true
+            grep -aE "^ROUND|^✖" one.txt | sort -u | sed "s/^/$i /"
+          done
+        env:
+          CAYHB_LIVE: 1
