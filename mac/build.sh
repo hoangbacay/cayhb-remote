@@ -19,9 +19,5 @@ mkdir -p "$app/Contents/MacOS"
 cp mac/Info.plist "$app/Contents/"
 cp "$(swift build "${target[@]}" --show-bin-path)/cayhb-remote" "$app/Contents/MacOS/"
 GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$app/Contents/MacOS/cayhb-helper" ./cmd/cayhb-helper
-
-# Signed for this Mac only. The hardened runtime keeps other programs from putting code into it.
-codesign --force --options runtime --sign - "$app/Contents/MacOS/cayhb-helper"
-codesign --force --options runtime --sign - "$app"
-codesign --verify --strict --deep "$app"
+mac/sign.sh "$app"
 echo "$app"

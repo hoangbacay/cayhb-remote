@@ -22,6 +22,8 @@ final class Encoder {
     private var whole = true // the next picture must not build on earlier ones
     private var inside: Set<Int> = [] // turns
     private var late = false // there was no room for the last picture
+    private var came = false // a picture has come out of this session
+    private var keeps = false // this encoder gives a picture back only when it is pushed
     private var turn = 0
     private var left = 0 // repeats
     private var clock = CMTime.zero
@@ -83,7 +85,11 @@ final class Encoder {
         }
         if status != noErr { finished(number, turn, status, nil) }
 
-        queue.asyncAfter(deadline: .now() + Self.patience) { [weak self] in self?.push(number, turn) }
+        if keeps {
+            push(number, turn)
+        } else {
+            queue.asyncAfter(deadline: .now() + Self.patience) { [weak self] in self?.push(number, turn) }
+        }
         queue.asyncAfter(deadline: .now() + Self.pause) { [weak self] in
             guard let self, turn == self.turn, self.left > 0 else { return }
             self.left -= 1
@@ -92,9 +98,11 @@ final class Encoder {
     }
 
     /// Some encoders keep a few pictures until more come. None may come: the screen stands still, or
-    /// there is no more room inside.
+    /// there is no more room inside. Waiting for them would make each picture late, so once an encoder
+    /// is known to do that, it is pushed at once. The first picture of a session is slow anywhere.
     private func push(_ number: Int, _ turn: Int) {
         guard number == self.number, inside.contains(turn), let session else { return }
+        keeps = keeps || came
         VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
     }
 
@@ -102,6 +110,7 @@ final class Encoder {
         guard number == self.number else { return }
         inside.remove(turn)
         guard status == noErr else { return close() } // the next picture starts a new session
+        came = true
         if let sample, let picture = Self.picture(sample) { deliver(picture) }
         if late { encode() }
     }
@@ -147,7 +156,7 @@ final class Encoder {
         if let session { VTCompressionSessionInvalidate(session) }
         session = nil
         number += 1
-        (inside, late, whole) = ([], false, true)
+        (inside, late, came, whole) = ([], false, false, true)
     }
 
     private static func picture(_ sample: CMSampleBuffer) -> VideoFrame? {

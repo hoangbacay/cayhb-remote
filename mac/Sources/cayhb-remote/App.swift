@@ -32,12 +32,12 @@ final class Delegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         control.changed = { DispatchQueue.main.async { self.refresh() } }
         do {
-            try helper.run(program: Self.program, folder: Self.folder(), receive: control.receive) { [control] in
+            try helper.run(program: Self.program, seal: Seal(), folder: Self.folder(), receive: control.receive) { [control] in
                 control.lost()
-                DispatchQueue.main.async { self.menu.broken = true }
+                DispatchQueue.main.async { self.menu.trouble = .stopped }
             }
         } catch {
-            menu.broken = true
+            menu.trouble = error is Seal.Broken ? .changed : .stopped
         }
         refresh()
     }
