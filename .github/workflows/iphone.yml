@@ -27,6 +27,7 @@ jobs:
         run: mac/build.sh
       - name: Start an iPhone with a Vietnamese keyboard
         run: |
+          sudo mdutil -a -i off > /dev/null # macOS would use more than a third of this machine to index new files
           phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
           echo "CAYHB_IPHONE=$phone" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$phone" -b | tail -1
