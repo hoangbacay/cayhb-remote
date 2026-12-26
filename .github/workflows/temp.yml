@@ -1,0 +1,56 @@
+# TEMP: the steps of the guide, with only Apple's small tools and the installer of Go, once as they are here and once as old as macOS 13 has them.
+name: temp
+on: push
+permissions:
+  contents: read
+jobs:
+  guide:
+    strategy:
+      fail-fast: false
+      matrix:
+        tools: [here, old]
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - name: Go
+        run: |
+          curl -sSfL "https://go.dev/dl/?mode=json" | python3 -c "import json,sys;[print('GO', r['version'], r['stable'], f['filename'], f['size'], f['sha256']) for r in json.load(sys.stdin) for f in r['files'] if f['os']=='darwin' and f['arch']=='amd64' and f['kind']=='installer']"
+          sudo rm -rf /usr/local/go
+          curl -sSfLo "$RUNNER_TEMP/go.pkg" https://go.dev/dl/go1.27.5.darwin-amd64.pkg
+          echo "SHA $(shasum -a 256 "$RUNNER_TEMP/go.pkg")"
+          pkgutil --check-signature "$RUNNER_TEMP/go.pkg" | head -6
+          sudo installer -pkg "$RUNNER_TEMP/go.pkg" -target /
+          cat /etc/paths.d/go
+      - name: Only the small tools
+        run: |
+          sudo xcode-select -s /Library/Developer/CommandLineTools
+          sudo mv /Applications /Applications.away && sudo mkdir /Applications || echo "Xcode stays, but is not chosen"
+          xcode-select -p; ls /Library/Developer/CommandLineTools/SDKs
+          if [ ${{ matrix.tools }} = old ]; then
+            curl -sSfo "$RUNNER_TEMP/swift.pkg" "https://download.swift.org/swift-5.9.2-release/xcode/swift-5.9.2-RELEASE/swift-5.9.2-RELEASE-osx.pkg"
+            pkgutil --expand-full "$RUNNER_TEMP/swift.pkg" "$RUNNER_TEMP/swift"
+            dirname "$(find "$RUNNER_TEMP/swift" -path "*/usr/bin/swiftc" | head -1)" > "$RUNNER_TEMP/tools"
+          fi
+      - name: The guide
+        run: |
+          cat > "$RUNNER_TEMP/guide.sh" <<'SH'
+          cd ~
+          git clone -b "$1" https://github.com/hoangbacay/cayhb-remote
+          cd ~/cayhb-remote
+          time mac/build.sh
+          SH
+          path=/usr/local/go/bin:/usr/bin:/bin:/usr/sbin:/sbin
+          more=()
+          if [ ${{ matrix.tools }} = old ]; then path="$(cat "$RUNNER_TEMP/tools"):$path"; more=(SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX14.5.sdk); fi
+          env -i HOME="$HOME" PATH="$path" "${more[@]}" swift --version
+          env -i HOME="$HOME" PATH="$path" "${more[@]}" bash "$RUNNER_TEMP/guide.sh" "$GITHUB_REF_NAME" 2>&1 | tail -40
+          du -sh ~/cayhb-remote ~/go 2>/dev/null
+          vtool -show-build ~/cayhb-remote/build/cayhb-remote.app/Contents/MacOS/cayhb-remote | grep -E "minos|sdk"
+          otool -L ~/cayhb-remote/build/cayhb-remote.app/Contents/MacOS/cayhb-remote | grep -vE "/System/Library|/usr/lib/lib" || true
+      - name: Open it
+        run: |
+          open ~/cayhb-remote/build/cayhb-remote.app
+          sleep 8
+          pgrep -fl cayhb || true
+          echo "PAGE $(curl -s -o /dev/null -w '%{http_code}' http://localhost:8787/) $(curl -s http://localhost:8787/ | grep -o '<title>.*</title>')"
+          lsof -nP -iTCP -sTCP:LISTEN | grep -i cayhb || true
