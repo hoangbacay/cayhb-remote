@@ -1,6 +1,6 @@
 # cayhb-remote
 
-Điều khiển máy Mac từ trình duyệt trên iPhone, Windows và macOS. Dự án hướng tới macOS Ventura trên Intel, chuột phản hồi nhanh và nhập tiếng Việt có dấu.
+Điều khiển máy Mac từ trình duyệt trên iPhone, Windows và macOS. Dự án hướng tới máy Mac Intel, chuột phản hồi nhanh và nhập tiếng Việt có dấu.
 
 **Đang tạm dừng phát triển. Chưa có bản dùng được.** Nhánh chính chỉ chứa phần Swift và tài liệu.
 

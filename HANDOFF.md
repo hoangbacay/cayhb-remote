@@ -2,7 +2,7 @@
 
 **Ngày 24/12/2026 · Tạm dừng · Chưa có bản chạy hoàn chỉnh**
 
-Mục tiêu là xem và điều khiển màn hình chính của MacBook Pro A1708 từ Safari trên iPhone, trình duyệt Windows hoặc Mac khác. Ưu tiên phản hồi chuột, gõ tiếng Việt chính xác và tải thấp trên Intel. Mã nguồn công khai, chưa triển khai dịch vụ điều khiển.
+Mục tiêu là xem và điều khiển màn hình chính của MacBook từ Safari trên iPhone, trình duyệt Windows hoặc Mac khác. Ưu tiên phản hồi chuột, gõ tiếng Việt chính xác và tải thấp trên Intel. Mã nguồn công khai, chưa triển khai dịch vụ điều khiển.
 
 ## Tiếp tục trên máy khác
 
@@ -25,7 +25,7 @@ Dùng Node.js 22 trở lên, npm và Xcode Command Line Tools có SDK phù hợp
 
 ## Phạm vi đã thống nhất
 
-- Nhắm macOS Ventura 13 trên Intel trước. Phiên bản thực, RAM, tình trạng pin, khả năng chạy khi gập nắp chưa xác minh.
+- Nhắm máy Mac Intel trước. Khả năng chạy khi gập nắp chưa xác minh.
 - Thiết bị xem chỉ cần trình duyệt, dùng được qua Wi-Fi và 4G/5G, không cần mua tên miền. Đề xuất thử [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) ở máy chủ để có HTTPS ổn định. Chưa cấu hình. Khi bật, trang đăng nhập có thể được truy cập từ Internet.
 - Thiết bị lạ cần mã một lần cùng xác nhận trực tiếp trên Mac. Chủ máy được chọn cho phép một lần hoặc tin cậy trình duyệt đó. Mỗi lần quay lại vẫn phải chứng minh có khóa thiết bị và nhập mật khẩu riêng. Cần thu hồi được từng thiết bị.
 - Mục tiêu cuối là truy cập khi Mac đang bật, đã đăng nhập và còn thức. Chưa có cơ chế tự chạy khi đăng nhập. Không hứa mở khóa FileVault sau khi khởi động lại.
@@ -35,7 +35,7 @@ Dùng Node.js 22 trở lên, npm và Xcode Command Line Tools có SDK phù hợp
 
 | Vị trí | Nội dung | Giới hạn |
 | --- | --- | --- |
-| [Host.swift](Host.swift) trên main | ScreenCaptureKit, JPEG tối đa 1440 px chiều ngang, cấu hình tối đa 30 fps, CGEvent và Unicode | Đã kiểm tra kiểu Swift gồm đích Intel macOS 13. Chưa chạy trên A1708 |
+| [Host.swift](Host.swift) trên main | ScreenCaptureKit, JPEG tối đa 1440 px chiều ngang, cấu hình tối đa 30 fps, CGEvent và Unicode | Đã kiểm tra kiểu Swift gồm đích Intel. Chưa chạy trên máy thật |
 | server.js trên nhánh nháp | HTTP cục bộ 127.0.0.1 cổng 8787, WebSocket, duyệt phiên qua Terminal, một người điều khiển | Chưa kiểm thử tích hợp hoặc kiểm toán bảo mật |
 | devices.js | Khóa công khai P-256, thử thách ngẫu nhiên, scrypt với salt riêng | Chưa thử đăng ký, đăng nhập lại, thu hồi hoặc khởi động lại |
 | index.html, style.css, client.js | Giao diện tiếng Việt, IndexedDB, Web Crypto, giải mã JPEG | Thiếu controls.js nên máy chủ chưa khởi động được |
