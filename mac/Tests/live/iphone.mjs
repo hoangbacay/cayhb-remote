@@ -70,8 +70,10 @@ await run(join(root, 'mac/sign.sh'), [bundle])
 await run('go', ['run', join((await run('go', ['env', 'GOROOT'])).trim(), 'src/crypto/tls/generate_cert.go'), '--host', 'localhost', '--ca', '--duration', '24h'], { cwd: temporary })
 await simulator('keychain', iphone, 'add-root-cert', join(temporary, 'cert.pem'))
 const [key, cert] = ['key.pem', 'cert.pem'].map(name => readFileSync(join(temporary, name)))
+let opened = false // the page has run on the phone
 const front = createSecure({ key, cert }, (from, to) => {
   const { method, url: path, headers } = from
+  opened ||= path === '/api/hello'
   from.pipe(request({ host: '127.0.0.1', port: 8787, method, path, headers }, reply => {
     to.writeHead(reply.statusCode, reply.headers)
     reply.pipe(to)
@@ -138,15 +140,27 @@ const server = createServer(socket => {
   })
 }).listen(8788, '127.0.0.1')
 
-// It has a face that Face ID knows.
-await inside('notifyutil', '-s', 'com.apple.BiometricKit.enrollmentChanged', '1')
-await inside('notifyutil', '-p', 'com.apple.BiometricKit.enrollmentChanged')
+// It has a face that Face ID knows. The phone forgets that when no program there waits for this news.
+const enrolled = 'com.apple.BiometricKit.enrollmentChanged'
+const keeper = spawn('xcrun', ['simctl', 'spawn', iphone, 'notifyutil', '-w', enrolled], { stdio: 'ignore' })
+await inside('notifyutil', '-s', enrolled, '1')
+await inside('notifyutil', '-p', enrolled)
+
+// The first page on a new iPhone takes up to a minute, too long for the person, so it is opened before.
+const safari = 'com.apple.mobilesafari'
+await until('the phone opens the page', async () => {
+  const asked = await simulator('openurl', iphone, address).then(() => true, () => false)
+  await until('it runs', () => opened, asked ? 90_000 : 10_000).catch(() => {})
+  return opened
+}, 240_000)
+await simulator('terminate', iphone, safari)
 
 const person = spawn('xcodebuild', [
   'test', '-project', 'mac/Tests/live/iphone/phone.xcodeproj', '-scheme', 'Phone', '-destination', `id=${iphone}`,
   '-derivedDataPath', 'build/phone', '-parallel-testing-enabled', 'NO',
 ], { cwd: root, stdio: 'inherit' })
 const code = await new Promise(done => person.on('exit', done))
+keeper.kill()
 server.close()
 front.close()
 field.child.stdin.end()
