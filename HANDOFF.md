@@ -8,7 +8,7 @@ Mục tiêu: chủ máy dùng Safari trên iPhone hoặc trình duyệt trên PC
 
 ## Ranh giới đang có hiệu lực
 
-- **Chưa mở ra Internet, chưa cấp quyền và chưa chạy trên máy thật của chủ dự án.** Mỗi việc này cần chủ dự án đồng ý riêng.
+- **Chưa mở ra Internet, chưa nối iPhone hay PC thật.** Mỗi việc này cần chủ dự án đồng ý riêng. Ngày 26/12/2026 chủ dự án đồng ý cài thử trên MacBook của mình, chỉ trong máy, chủ dự án tự làm theo hướng dẫn. Chưa có kết quả.
 - Không chuyển tiếp trực tiếp cổng 8787 ra mạng.
 - Không ghi mã, khóa, màn hình hay chữ gõ vào nhật ký. Không đưa dữ liệu của máy lên GitHub.
 - Tự viết mã, giấy phép MIT thuộc hoangbacay. Chỉ tham khảo ý tưởng từ [Tailview](https://github.com/Stoffbergie/tailview), [TailRemote](https://github.com/LewisOrton/tailremote) và [CrossDesk](https://github.com/kunkundi/crossdesk), không sao chép mã.
@@ -71,9 +71,23 @@ Thay phần mạng trong một ứng dụng đã dựng thì phải ký lại b�
 
 ## Việc tiếp theo
 
-Mỗi việc cần chủ dự án đồng ý riêng.
+Mỗi việc cần chủ dự án đồng ý riêng. Việc 1 đã được đồng ý.
 
 1. **Chạy trên MacBook thật, vẫn chỉ trong máy.** Cấp hai quyền, thử menu, dải đỏ và nút Dừng, gõ với bộ gõ đang dùng, đo tải CPU, xem màn hình khóa có mở được từ xa không.
 2. **Nhúng Tailscale để iPhone và PC vào được từ xa.** Phải làm cùng lúc: giới hạn số kết nối của người lạ, lấy đúng địa chỉ người gọi sau trạm trung chuyển, nới luật hộp cát vừa đủ, có đường vòng khi hai máy không nối thẳng được. Mac có thể hỏi cho phép nhận kết nối đến, và từ macOS 15 hỏi thêm quyền Mạng nội bộ.
 3. **Thử trên iPhone thật.** Face ID và cookie của Safari, bàn phím tiếng Việt, xoay ngang, 4G/5G.
 4. **Thử trên PC thật.** Windows Hello, Unikey, Chrome và Edge, toàn màn hình.
+
+## Đề xuất chờ chủ dự án chọn
+
+Tìm ra khi đọc lại mã ngày 26/12/2026. Chưa làm điều nào.
+
+| Đề xuất | Vì sao | Đánh đổi |
+| --- | --- | --- |
+| Hỏi mật khẩu của Mac mỗi khi nhớ hay xóa thiết bị, và để danh sách ở chỗ chỉ quản trị viên ghi được | Ai mượn máy vài phút, hay người được cho vào một lần, đang tự thêm được thiết bị của họ | Thêm một lần gõ mật khẩu ở những lúc hiếm đó |
+| Ô gõ trên iPhone thành ô mật khẩu khi Mac đang ở ô mật khẩu | Mật khẩu đang hiện rõ trên iPhone, và bàn phím của hãng khác có thể đọc được | Ô mật khẩu của iPhone có thể không cho gõ chữ có dấu, phải thử |
+| Tới 60 hình/giây, tự hạ khi Mac hay mạng không theo kịp | Đang cố định 30. Đo riêng phần mạng và Chromium: 60 thì trang hiện 54 đến 56 hình/giây, trễ không tăng. Trên Mac Intel ảo, cố định 60 lại kém hơn: vẫn 28 hình/giây và có lúc đứng 266 phần nghìn giây thay vì 133 | Mac làm nhiều việc hơn khi hình đang động. Phải đo trên máy thật |
+| Cuộn hai ngón trên iPhone có đà | Nhấc tay là trang đứng khựng, khác mọi ứng dụng iPhone | Không có |
+| iPhone gửi từ đang gõ dở sau 1 giây ngừng tay, như PC | Đang phải bấm dấu cách hay Enter thì từ cuối mới hiện trên Mac | Sửa lại từ đó thì Mac phải xóa rồi gõ lại |
+| Con trỏ đổi hình theo chỗ đang trỏ | Đang luôn là mũi tên, khó biết đang ở ô chữ, đường dẫn hay mép cửa sổ | Không có |
+| Nét hơn khi phóng to | Hình đang theo cỡ hiển thị | Nặng máy hơn. Đo tải trên máy thật trước |
