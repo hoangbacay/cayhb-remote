@@ -1,0 +1,57 @@
+name: measure
+on:
+  push:
+    paths: [.github/workflows/measure.yml]
+permissions:
+  contents: read
+
+jobs:
+  face:
+    name: when does the pretend iPhone forget its face
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Start an iPhone as the test does
+        run: |
+          phone=$(xcrun simctl list devices available -j | node -p 'Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([os]) => os.includes("iOS-18")).flatMap(([, list]) => list).filter(d => d.name === "iPhone 16").at(-1).udid')
+          echo "phone=$phone" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$phone" -b | tail -1
+      - name: Ask
+        run: |
+          cat > able.swift <<'SWIFT'
+          import LocalAuthentication
+          let context = LAContext()
+          var error: NSError?
+          let able = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+          print(able ? "has a face" : "NO FACE (\(error?.code ?? 0))")
+          SWIFT
+          xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios18.0-simulator able.swift -o able
+          name=com.apple.BiometricKit.enrollmentChanged
+          inside() { xcrun simctl spawn "$phone" "$@"; }
+          look() { echo "$(date +%T) $1: state $(inside notifyutil -g $name | tr '\n' ' ') $(inside "$PWD/able" 2>&1 | tail -1)"; }
+          busy() { top -l 2 -s 3 -n 9 -o cpu -stats command,cpu,time | tail -9 | awk '{printf "%s; ", $0} END {print ""}'; }
+          look "at first"
+          busy
+          inside notifyutil -s $name 1; look "set by the test's way"
+          inside notifyutil -p $name; look "posted"
+          for i in 1 2 3 4 5 6; do sleep 4; look "later $i"; done
+          busy
+          inside launchctl list | grep -iE "bio|auth|akd|passkey|webauth" | head
+          echo "--- Safari comes and goes"
+          xcrun simctl openurl "$phone" https://localhost:1; sleep 8; look "Safari is there"
+          xcrun simctl terminate "$phone" com.apple.mobilesafari; sleep 2; look "Safari is gone"
+          busy
+          echo "--- the daemons start anew"
+          for d in $(inside launchctl list | grep -iE "biometrickitd|coreauthd" | awk '{print $3}'); do echo "stop $d"; inside launchctl kickstart -k "system/$d" || inside launchctl stop "$d" || true; done
+          sleep 3; look "after that"
+          inside notifyutil -s $name 1; look "set again without a post"
+          inside notifyutil -p $name; look "set again"
+          echo "--- somebody holds on to the name"
+          xcrun simctl spawn "$phone" notifyutil -w $name > held.txt 2>&1 &
+          sleep 2
+          inside notifyutil -s $name 1; inside notifyutil -p $name; look "held"
+          for d in $(inside launchctl list | grep -iE "biometrickitd|coreauthd" | awk '{print $3}'); do inside launchctl kickstart -k "system/$d" || inside launchctl stop "$d" || true; done
+          sleep 3; look "held, the daemons started anew"
+          busy
+          kill %1 || true
+          sleep 2; look "let go"
