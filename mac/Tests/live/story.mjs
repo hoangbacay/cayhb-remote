@@ -3,15 +3,17 @@
 // the screen and the keyboard, so it runs only on GitHub's Macs.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { cpSync, existsSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { BACKSPACE, begin, end, ENTER, Field, hand, LEFT, pause, Safari, sentences, shot, site, start, until } from './tools.mjs'
+import { BACKSPACE, begin, end, ENTER, Field, hand, LEFT, pause, root, Safari, sentences, shot, site, start, temporary, until } from './tools.mjs'
 
 let app, field
 const safari = new Safari()
 
 const gone = () => until('nothing answers', () => fetch(site).then(() => false, () => true))
+const folder = join(homedir(), 'Library/Application Support/cayhb-remote')
 
 // Safari enters the code from the Mac. Returns the six digits that the owner is asked for then.
 async function ask() {
@@ -227,9 +229,34 @@ test('thoát ứng dụng, hay ứng dụng bị tắt ngang, thì phần mạng
   hand('menu', app.pid, 'Thoát')
   assert.equal(await app.ended, 0)
   await gone()
-  assert.ok(existsSync(join(homedir(), 'Library/Application Support/cayhb-remote')))
+  assert.ok(existsSync(folder))
 
   app = await start()
   app.kill('SIGKILL')
   await gone()
+})
+
+// macOS lets the app see the screen and type as long as its main program is the same. It does not
+// mind what lies beside that. A program there would get everything from the app.
+test('chương trình lạ nằm ở chỗ của phần mạng thì không được chạy', async () => {
+  const mark = join(folder, 'stranger')
+  const bundle = join(temporary, 'cayhb-remote.app')
+  const stranger = join(bundle, 'Contents/MacOS/cayhb-helper')
+  cpSync(join(root, 'build/cayhb-remote.app'), bundle, { recursive: true })
+  execFileSync('cc', ['-x', 'c', '-', '-o', stranger], {
+    input: `#include <stdio.h>\n#include <unistd.h>\nint main(void) { fclose(fopen("${mark}", "w")); pause(); }\n`,
+  })
+  execFileSync('codesign', ['--force', '--sign', '-', stranger], { stdio: 'ignore' })
+  const hash = execFileSync('sh', ['-c', 'codesign -dvvv "$0" 2>&1 | sed -n s/^CDHash=//p', stranger], { encoding: 'utf8' }).trim()
+  assert.match(hash, /^[0-9a-f]{40}$/)
+  for (const alsoTheDescription of [false, true]) {
+    if (alsoTheDescription) execFileSync('plutil', ['-replace', 'CayhbHelper', '-string', hash, join(bundle, 'Contents/Info.plist')])
+    rmSync(mark, { force: true })
+    app = spawn(join(bundle, 'Contents/MacOS/cayhb-remote'), { stdio: 'inherit' })
+    await pause(5000)
+    const ran = existsSync(mark)
+    if (!ran) hand('menu', app.pid, 'Tệp của ứng dụng đã bị thay đổi nên không chạy. Dựng lại rồi mở.')
+    app.kill('SIGKILL')
+    assert.ok(!ran, `the app ran a stranger, description changed too: ${alsoTheDescription}`)
+  }
 })
