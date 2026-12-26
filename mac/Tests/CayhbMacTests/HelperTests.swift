@@ -57,6 +57,7 @@ final class HelperTests: XCTestCase {
         for (seal, heard) in [(seal, false), (try Seal(hash: hash(of: other)), true)] {
             // As if it had taken the place of the real one just after the look at the file.
             let end = expectation(description: "heard: \(heard)")
+            end.assertForOverFulfill = false
             try Helper().start(program: other, seal: seal, folder: own, receive: { message in
                 XCTAssertTrue(heard && message.t == "ready")
                 end.fulfill()

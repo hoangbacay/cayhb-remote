@@ -239,6 +239,8 @@ test('thoát ứng dụng, hay ứng dụng bị tắt ngang, thì phần mạng
 // macOS lets the app see the screen and type as long as its main program is the same. It does not
 // mind what lies beside that. A program there would get everything from the app.
 test('chương trình lạ nằm ở chỗ của phần mạng thì không được chạy', async () => {
+  app.kill('SIGKILL')
+  await gone()
   const mark = join(folder, 'stranger')
   const bundle = join(temporary, 'cayhb-remote.app')
   const stranger = join(bundle, 'Contents/MacOS/cayhb-helper')
