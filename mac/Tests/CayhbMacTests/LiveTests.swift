@@ -303,13 +303,24 @@ final class LiveTests: XCTestCase {
             let right = 0
             let field
             let last
+            const made = {
+              password: { type: 'password' }, number: { type: 'number' }, code: { maxLength: 4 }, digits: { digits: true }, suggest: { suggest: true },
+            }
             const text = () => (field.value ?? field.innerText).replaceAll('\\u00a0', ' ')
             function next() {
               const kind = fields[Math.floor(right / \(times))]
-              field = document.createElement(kind === 'password' ? 'input' : kind)
-              if (kind === 'password') field.type = kind
+              field = Object.assign(document.createElement(made[kind] ? 'input' : kind), made[kind])
               if (field.tagName === 'DIV') field.contentEditable = true
-              field.oninput = () => { if (text() === all) { right++; next() } }
+              field.oninput = e => {
+                if (field.digits) field.value = field.value.replace(/\\D/g, '')
+                const now = field.value
+                const whole = 'thời tiết'
+                if (field.suggest && e.inputType.startsWith('insert') && now && whole.startsWith(now)) {
+                  field.value = whole
+                  field.setSelectionRange(now.length, whole.length)
+                }
+                if (text() === all) { right++; next() }
+              }
               document.body.replaceChildren(field)
               field.focus()
               document.title = `${name}: ${right} right`
@@ -346,118 +357,18 @@ final class LiveTests: XCTestCase {
         }
     }
 
-    // TEMP
-    func testMeasureErasing() throws {
-        func ask(_ wide: Bool) -> String {
-            let start = Date()
-            let top = wide ? AXUIElementCreateSystemWide() : AXUIElementCreateApplication(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
-            AXUIElementSetMessagingTimeout(top, 0.5)
-            var focused: CFTypeRef?, role: CFTypeRef?, range: CFTypeRef?, count: CFTypeRef?
-            let found = AXUIElementCopyAttributeValue(top, kAXFocusedUIElementAttribute as CFString, &focused)
-            func ms() -> Int { Int(Date().timeIntervalSince(start) * 1000) }
-            guard let focused else { return "\(wide ? "wide" : "app") no focus \(found.rawValue) \(ms()) ms" }
-            let field = focused as! AXUIElement
-            AXUIElementCopyAttributeValue(field, kAXRoleAttribute as CFString, &role)
-            let answer = AXUIElementCopyAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, &range)
-            AXUIElementCopyAttributeValue(field, kAXNumberOfCharactersAttribute as CFString, &count)
-            var place = CFRange(location: -1, length: -1)
-            if let range { AXValueGetValue(range as! AXValue, .cfRange, &place) }
-            return "\(wide ? "wide" : "app") \(role as? String ?? "?") \(answer.rawValue) at \(place.location)+\(place.length) of \(count as? Int ?? -1) \(ms()) ms"
-        }
-        for (field, name, words) in [(Self.combo as NSView, "combo", "thờ"), (text, "text", "tho")] {
-            Self.window.makeFirstResponder(field)
-            hands.act(Input(t: "text", s: words))
-            print("MEASURE own \(name) at once: \(ask(true))")
-            pump(0.4)
-            print("MEASURE own \(name) later: \(ask(true)) | \(ask(false))")
-        }
-        let kinds = ["plain", "number", "max", "filter", "keypress", "suggest", "suggestdiv", "textarea"]
+    /// A field for a number or a code takes no other character. Another field may have a suggestion
+    /// behind the caret.
+    func testErasesOneCharacterOnWebPages() throws {
         for (browser, arguments) in [("com.apple.Safari", []), ("com.google.Chrome", chrome())] {
-            let name = "Page \(UUID().uuidString.prefix(8))"
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).html")
-            try Data("""
-                <!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh"><script>
-                const name = '\(name)', kinds = \(kinds)
-                let at = -1, field
-                function next() {
-                  const kind = kinds[++at]
-                  if (!kind) return
-                  field = document.createElement(kind === 'textarea' ? kind : kind === 'suggestdiv' ? 'div' : 'input')
-                  field.style = 'width:90vw;height:40vh;font-size:30px'
-                  if (kind === 'number') field.type = kind
-                  if (kind === 'max') field.maxLength = 4
-                  if (kind === 'suggestdiv') field.contentEditable = true
-                  field.oninput = e => {
-                    if (kind === 'filter') field.value = field.value.replace(/\\D/g, '')
-                    if (kind.startsWith('suggest') && e.inputType.startsWith('insert')) {
-                      const all = 'thời tiết hôm nay', now = field.value ?? field.textContent
-                      if (!all.startsWith(now) || now === all) return
-                      if (kind === 'suggest') { field.value = all; field.setSelectionRange(now.length, all.length) }
-                      else { field.textContent = all; getSelection().setBaseAndExtent(field.firstChild, now.length, field.firstChild, all.length) }
-                    }
-                  }
-                  if (kind === 'keypress') field.onkeypress = e => /\\d/.test(e.key)
-                  document.body.replaceChildren(field)
-                  field.focus()
+            for (typed, rest, all, fields) in [("1234", "5", "1235", ["number", "code", "digits", "input"]), ("thờ", "ơm ", "thơm ", ["suggest", "input"])] {
+                try onAPage(in: browser, arguments, all, times: 2, fields: fields) { round in
+                    hands.act(Input(t: "text", s: typed))
+                    if round % 2 == 0 { pump(1) }
+                    hands.act(Input(t: "erase", n: 1))
+                    hands.act(Input(t: "text", s: rest))
                 }
-                addEventListener('click', () => { if (at < 0) next() })
-                addEventListener('keydown', e => { if (e.key === 'F5') { e.preventDefault(); next() } })
-                setInterval(() => { document.title = `${name}: ${kinds[at]} “${field?.value ?? field?.textContent}” ${getSelection().toString().length}` }, 50)
-                </script>
-                """.utf8).write(to: file)
-            try open(file, in: browser, arguments)
-            pump(60) { window(name) != nil }
-            let frame = try XCTUnwrap(window(name)?.frame)
-            let screen = CGDisplayBounds(CGMainDisplayID())
-            pump(20) {
-                click(x: frame.midX / screen.width, y: frame.midY / screen.height)
-                pump(1) { window(name)?.title.contains("plain") == true }
-                return window(name)?.title.contains("plain") == true
             }
-            func title() -> String { String(window(name)?.title.split(separator: ":").last ?? "?") }
-            for kind in kinds {
-                hands.act(Input(t: "text", s: kind.hasPrefix("suggest") ? "thờ" : "1234"))
-                let first = ask(true)
-                pump(0.6)
-                print("MEASURE \(browser) \(title()) at once: \(first) | later: \(ask(true)) | \(ask(false))")
-                hands.act(Input(t: "erase", n: 1))
-                pump(0.6)
-                print("MEASURE \(browser) after one erase \(title())")
-                press(kVK_F5)
-                pump(0.6)
-            }
-            // The address field
-            press(kVK_ANSI_L, [.command])
-            hands.act(Input(t: "text", s: browser.contains("Chrome") ? "chrome://versio" : "loca"))
-            pump(1)
-            print("MEASURE \(browser) address: \(ask(true)) | \(ask(false))")
-
-            // Whose pointer is it?
-            press(kVK_Escape)
-            var seen: [String] = []
-            let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged]) { event in
-                let source = event.cgEvent
-                seen.append("\(event.type.rawValue) \(source.map(Injected.made) ?? false) pid \(source?.getIntegerValueField(.eventSourceUnixProcessID) ?? -1) by \(Int(event.deltaX)),\(Int(event.deltaY))")
-            }
-            func idle(_ state: CGEventSourceStateID) -> Double { CGEventSource.secondsSinceLastEventType(state, eventType: .mouseMoved) }
-            for step in 0..<4 {
-                hands.act(Input(t: "move", x: 0.4 + Double(step) / 50, y: 0.5))
-                pump(0.1)
-            }
-            click(x: 0.5, y: 0.5)
-            pump(0.5)
-            print("MEASURE \(browser) the phone: \(seen) hid \(idle(.hidSystemState)) both \(idle(.combinedSessionState))")
-            seen = []
-            for step in 0..<3 {
-                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: 400 + step * 10, y: 400), mouseButton: .left)?.post(tap: .cghidEventTap)
-                pump(0.1)
-            }
-            pump(0.5)
-            print("MEASURE \(browser) the owner: \(seen) hid \(idle(.hidSystemState)) both \(idle(.combinedSessionState))")
-            seen = []
-            pump(3)
-            print("MEASURE \(browser) nobody: \(seen)")
-            NSEvent.removeMonitor(monitor!)
         }
     }
 
@@ -578,6 +489,45 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(pad.notes.map(\.injected), [false, false])
     }
 
+    func testNoticesTheOwnersHand() {
+        var seen = 0
+        mac.connect(show: { _ in }, stopped: {}, ownerPoints: { seen += 1 })
+        mac.begin()
+        pump(1)
+        for view in [text, pad] as [NSView] {
+            for t in ["move", "down", "move", "up"] {
+                for step in 0..<20 where t == "move" || step == 0 {
+                    let place = point(in: view, 0.3 + Double(step) / 50, 0.5)
+                    hands.act(Input(t: t, x: place.x, y: place.y))
+                    pump(0.02)
+                }
+            }
+            hands.act(Input(t: "wheel", x: 0, y: 20))
+        }
+        pump(1)
+        XCTAssertEqual(seen, 0, "takes the remote hand for the owner's")
+
+        let place = point(in: pad, 0.5, 0.5)
+        let screen = CGDisplayBounds(CGMainDisplayID())
+        func owner(_ kind: CGEventType) {
+            let point = CGPoint(x: place.x * screen.width, y: place.y * screen.height)
+            CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+            pump(1) { seen > 0 }
+        }
+        for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseDragged] {
+            seen = 0
+            owner(kind)
+            XCTAssertEqual(seen, 1, "\(kind.rawValue)")
+            pump(0.2)
+        }
+        owner(.leftMouseUp)
+        mac.end()
+        pump(1)
+        seen = 0
+        owner(.mouseMoved)
+        XCTAssertEqual(seen, 0, "still looks after the end")
+    }
+
     func testTellsHowThePointerLooks() throws {
         func looks() -> [Message] { told.value.filter { $0.t == "cursor" } }
         /// Moves there and returns what the phone was told then.
@@ -640,7 +590,7 @@ final class LiveTests: XCTestCase {
 
     func testCapturesOnlyBetweenBeginAndEnd() {
         let pictures = Shared<[VideoFrame]>([])
-        mac.connect(show: { picture in pictures.change { $0.append(picture) } }, stopped: { XCTFail("nobody stopped it") })
+        mac.connect(show: { picture in pictures.change { $0.append(picture) } }, stopped: { XCTFail("nobody stopped it") }, ownerPoints: {})
         pump(0.5)
         XCTAssertEqual(pictures.value.count, 0)
 
@@ -691,7 +641,7 @@ final class LiveTests: XCTestCase {
                 pump(0.005)
             }
         }
-        mac.connect(show: { _ in pictures.change { $0.append(ProcessInfo.processInfo.systemUptime) } }, stopped: { XCTFail("nobody stopped it") })
+        mac.connect(show: { _ in pictures.change { $0.append(ProcessInfo.processInfo.systemUptime) } }, stopped: { XCTFail("nobody stopped it") }, ownerPoints: {})
         mac.begin()
         defer { mac.end() }
         mac.encode(kbps: 8000)

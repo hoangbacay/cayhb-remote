@@ -159,6 +159,32 @@ case ("menu", let pid?, let title?):
 case ("press", let pid?, let title?):
     let app = AXUIElementCreateApplication(Int32(pid)!)
     press(wait(for: title) { elements(app, kAXWindowsAttribute).flatMap(all).first { texts($0).contains(title) } })
+case ("stop", let pid?, nil): // with the mouse, watching where the pointer is as a person does
+    let button = wait(for: "Dừng") {
+        elements(AXUIElementCreateApplication(Int32(pid)!), kAXWindowsAttribute).flatMap(all).first { texts($0).contains("Dừng") }
+    }
+    var corner = CGPoint.zero, size = CGSize.zero
+    AXValueGetValue(value(button, kAXPositionAttribute) as! AXValue, .cgPoint, &corner)
+    AXValueGetValue(value(button, kAXSizeAttribute) as! AXValue, .cgSize, &size)
+    let end = Date() + 5
+    while Date() < end {
+        let place = CGEvent(source: nil)?.location ?? .zero
+        let way = CGVector(dx: corner.x + size.width / 2 - place.x, dy: corner.y + size.height / 2 - place.y)
+        let far = hypot(way.dx, way.dy)
+        if far < 4 {
+            for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+                let event = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: place, mouseButton: .left)
+                event?.flags = .maskControl // as if the other side held that key
+                event?.post(tap: .cghidEventTap)
+            }
+            exit(0)
+        }
+        let step = min(1, 12 / far)
+        let next = CGPoint(x: place.x + way.dx * step, y: place.y + way.dy * step)
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: next, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(10_000)
+    }
+    fail("the pointer does not get to Dừng")
 case ("texts", let pid?, nil):
     print(elements(AXUIElementCreateApplication(Int32(pid)!), kAXWindowsAttribute).flatMap(all).flatMap(texts).joined(separator: "\n"))
 case ("bar", let pid?, nil): // where the red bar is on the screen: x, y, width, height, then the size of the screen

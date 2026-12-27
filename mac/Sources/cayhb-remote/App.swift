@@ -23,7 +23,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let helper = Helper()
         let mac = ThisMac(tell: helper.send)
         let control = Control(machine: mac, vault: owner, signed: signed, now: { ProcessInfo.processInfo.systemUptime }, send: helper.send, show: helper.send)
-        mac.connect(show: control.picture, stopped: { control.stop() })
+        mac.connect(show: control.picture, stopped: { control.stop() }, ownerPoints: control.ownerPoints)
         (self.control, self.helper) = (control, helper)
         menu = Menu(control)
         pairing = PairingWindow(control)

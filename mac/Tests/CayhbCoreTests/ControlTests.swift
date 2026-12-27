@@ -9,6 +9,9 @@ private final class FakeMachine: Machine {
     var onType: (() -> Void)?
     var secret = false
     var listIsOpen = false
+    var selected: Int?
+    var onSelected: (() -> Void)?
+    var selection: Int? { onSelected?(); return selected }
     private(set) var reachable = false // only read after settle
 
     private func note(_ s: String) { lock.lock(); notes.append(s); lock.unlock() }
@@ -247,7 +250,7 @@ final class ControlTests: XCTestCase {
         input(Input(t: "key", k: 48, down: true), Input(t: "key", k: 48))
         machine.secret = false
         input(Input(t: "erase", n: 1))
-        XCTAssertEqual(machine.take(), ["+48", "-48", "decoy", "'\u{202F}'", "+51", "-51", "+51", "-51"])
+        XCTAssertEqual(machine.take(), ["+48", "-48", "decoy", "+51", "-51"])
     }
 
     func testOtherListsGetNothingButTheText() {
@@ -341,9 +344,102 @@ final class ControlTests: XCTestCase {
         openSession()
         input(Input(t: "text", s: "Việt "))
         XCTAssertEqual(machine.take(), ["'Việt '"])
-        // The empty character first makes an inline suggestion go away, which would take the first Delete.
+        machine.selected = 0
         input(Input(t: "erase", n: 2))
-        XCTAssertEqual(machine.take(), ["'\u{202f}'", "+51", "-51", "+51", "-51", "+51", "-51"])
+        XCTAssertEqual(machine.take(), ["+51", "-51", "+51", "-51"])
+        // A suggestion behind the caret is selected and takes the first Delete.
+        machine.selected = 14
+        input(Input(t: "erase", n: 1))
+        XCTAssertEqual(machine.take(), ["+51", "-51", "+51", "-51"])
+    }
+
+    /// Chrome says nothing about its pages. An empty character makes a suggestion go away there, but
+    /// a field for a number or a code does not take it, and one Delete too many would follow.
+    func testErasingWhereTheAppDoesNotSay() {
+        openSession()
+        let one = ["+51", "-51"], emptied = ["'\u{202F}'", "+51", "-51", "+51", "-51"]
+        input(Input(t: "erase", n: 1))
+        XCTAssertEqual(machine.take(), one, "nobody knows what this field takes")
+        input(Input(t: "text", s: "+84 912"), Input(t: "erase", n: 1))
+        XCTAssertEqual(machine.take(), ["'+84 912'"] + one)
+        input(Input(t: "text", s: "thờ"), Input(t: "text", s: " 12"), Input(t: "erase", n: 1))
+        XCTAssertEqual(machine.take(), ["'thờ'", "' 12'"] + emptied)
+        for next in [[Input(t: "key", k: 48, down: true), Input(t: "key", k: 48)], [Input(t: "down", x: 0.5, y: 0.5), Input(t: "up", x: 0.5, y: 0.5)]] {
+            input(Input(t: "text", s: "a"))
+            for i in next { input(i) }
+            _ = machine.take()
+            input(Input(t: "erase", n: 1))
+            XCTAssertEqual(machine.take(), one, "this may be another field")
+        }
+    }
+
+    /// What the app says about its selection may still be from before the last word.
+    func testErasingAsksAgainWhenTheAppHasTakenInTheText() {
+        openSession()
+        machine.selected = 0
+        onRest = { [unowned self] in machine.selected = 3 }
+        input(Input(t: "text", s: "th"), Input(t: "erase", n: 1))
+        XCTAssertEqual(rested, 0.26, accuracy: 0.001)
+        XCTAssertEqual(machine.take(), ["'th'", "+51", "-51", "+51", "-51"])
+        for _ in 0..<5 { input(Input(t: "erase", n: 1)) }
+        XCTAssertEqual(rested, 0.26, accuracy: 0.001, "a held Backspace gets slow")
+        machine.selected = nil
+        input(Input(t: "text", s: "th"), Input(t: "erase", n: 1))
+        XCTAssertEqual(rested, 0.26, accuracy: 0.001, "waits for an app that says nothing")
+    }
+
+    func testStopWhileTheAppSaysWhatIsSelected() {
+        openSession()
+        machine.onSelected = { [unowned self] in control.stop() }
+        input(Input(t: "erase", n: 1))
+        XCTAssertEqual(machine.take(), ["end"])
+        machine.onSelected = { XCTFail("asks although nobody controls this Mac") }
+        input(Input(t: "erase", n: 1))
+    }
+
+    /// Whoever sits at this Mac must reach Stop, whatever comes from the other side.
+    func testTheOwnersHandGoesFirst() {
+        openSession()
+        input(Input(t: "down", x: 0.5, y: 0.5))
+        XCTAssertEqual(machine.take(), ["move 0.5 0.5", "+left 0.5 0.5 x1"])
+        ownerPoints()
+        XCTAssertEqual(machine.take(), ["-left 0.5 0.5 x1"])
+        input(
+            Input(t: "move", x: 0.1, y: 0.1), Input(t: "up", x: 0.1, y: 0.1), Input(t: "wheel", x: 0, y: 5),
+            Input(t: "down", x: 0.1, y: 0.1), Input(t: "up", x: 0.1, y: 0.1))
+        XCTAssertEqual(machine.take(), [])
+        input(Input(t: "text", s: "a"), Input(t: "key", k: 36, down: true), Input(t: "key", k: 36))
+        XCTAssertEqual(machine.take(), ["'a'", "+36", "-36"], "nothing that somebody types gets lost")
+        time += 1.9
+        ownerPoints()
+        time += 1.9
+        input(Input(t: "move", x: 0.1, y: 0.1))
+        XCTAssertEqual(machine.take(), [])
+        time += 0.2
+        input(Input(t: "move", x: 0.2, y: 0.2))
+        XCTAssertEqual(machine.take(), ["move 0.2 0.2"])
+        ownerPoints()
+        time += 2.1
+        input(Input(t: "down", x: 0.2, y: 0.2))
+        XCTAssertEqual(machine.take(), ["move 0.2 0.2", "+left 0.2 0.2 x1"], "the pointer may be somewhere else now")
+    }
+
+    /// Also while a long text is on its way, with movements behind it.
+    func testTheOwnersHandDoesNotWaitForAText() {
+        openSession()
+        input(Input(t: "down", x: 0.5, y: 0.5))
+        _ = machine.take()
+        onRest = { [unowned self] in if rested > 0.001 { control.ownerPoints() } }
+        input(forty, forty, Input(t: "move", x: 0.1, y: 0.1), forty)
+        let done = machine.take()
+        XCTAssertEqual(done.filter { $0.hasPrefix("'") }.count, 120)
+        XCTAssertFalse(done.contains("move 0.1 0.1"))
+        XCTAssertEqual(done.firstIndex(of: "-left 0.5 0.5 x1"), 80, "held on until all of the text was there")
+    }
+
+    private func ownerPoints() {
+        control.ownerPoints()
+        control.settle()
     }
 
     /// macOS makes a full stop of two spaces and asks the app whether there is one already. An app

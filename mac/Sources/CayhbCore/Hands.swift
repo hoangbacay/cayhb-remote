@@ -30,6 +30,8 @@ public protocol Machine: AnyObject {
     var secret: Bool { get }
     /// Whether a menu or a list of suggestions is open, in any app.
     var listIsOpen: Bool { get }
+    /// How many characters are selected where the keyboard types. nil if the app there does not say.
+    var selection: Int? { get }
     func move(x: Double, y: Double, holding: Button?)
     func button(_ button: Button, down: Bool, x: Double, y: Double, clicks: Int, flags: Flags)
     func scroll(x: Double, y: Double)
@@ -50,6 +52,7 @@ final class Hands {
     private static let catchUp = 0.25 // for a browser to tell macOS what it holds now
     private static let leaving = 0.1 // for the passwords to go away
     private static let clickTime = 0.5
+    private static let ownersTurn = 2.0 // after the last movement
     private static let clickDistance = 0.005 // of the screen
 
     private let machine: Machine
@@ -60,11 +63,16 @@ final class Hands {
     private var keys: [UInt16] = []
     private var flags: Flags = []
     private var busy = -Double.infinity // until then an app has something to do
+    private var taken = -Double.infinity // from then on an app has taken in the text for sure
+    private var letters = false // the field with the keyboard takes them
     private var passwords = false // macOS may still offer some
     private var button: Button?
     private var x = -1.0, y = -1.0 // unknown
     private var clicks = 0
     private var clicked = (button: Button.left, time: -Double.infinity, x: 0.0, y: 0.0)
+
+    private let guarded = NSLock()
+    private var owner = -Double.infinity // when somebody last pointed at something at this Mac
 
     init(machine: Machine, lock: Lock, now: @escaping () -> Double, rest: @escaping (Double) -> Void) {
         (self.machine, self.lock, self.now, self.rest) = (machine, lock, now, rest)
@@ -73,6 +81,8 @@ final class Hands {
     func act(_ input: Input) {
         guard input.valid else { return }
         if machine.secret { passwords = true }
+        if giveWay(), ["move", "down", "up", "wheel"].contains(input.t) { return }
+        if input.t == "down" || input.t == "key" { letters = false } // from here on it may be another field
         switch input.t {
         case "move":
             move(input.x, input.y)
@@ -97,13 +107,22 @@ final class Hands {
                 sendPasswordsAway()
                 guard strike({ machine.type(units) }) else { return }
             }
+            taken = busy + Self.catchUp
+            if input.s.contains(where: \.isLetter) { letters = true }
         case "erase":
             var count = input.n
             if !machine.secret {
                 sendPasswordsAway()
-                // An inline suggestion would swallow the first Delete. The empty character makes it go away.
-                guard strike({ machine.type([0x202F]) }) else { return }
-                count += 1
+                // A suggestion behind the caret is selected and swallows the first Delete.
+                switch selection() {
+                case .some(let selected): if selected > 0 { count += 1 }
+                case nil where letters:
+                    // The empty character makes it go away. A field for a number or a code would not take
+                    // that, and then one Delete would be too many.
+                    guard strike({ machine.type([0x202F]) }) else { return }
+                    count += 1
+                case nil: break
+                }
             }
             for _ in 0..<count {
                 guard strike({
@@ -123,8 +142,39 @@ final class Hands {
         for code in keys.reversed() { machine.key(code, down: false, flags: marked(code)) }
         keys = []
         lift()
+        drop()
+    }
+
+    /// Somebody uses the mouse or the trackpad of this Mac itself. On any thread.
+    func ownerPoints() {
+        guarded.lock()
+        owner = now()
+        guarded.unlock()
+    }
+
+    /// Their hand goes first, so that nothing keeps it from Stop. Whether it is their turn.
+    @discardableResult
+    func giveWay() -> Bool {
+        guarded.lock()
+        let theirs = now() < owner + Self.ownersTurn
+        guarded.unlock()
+        guard theirs else { return false }
+        drop()
+        (x, y) = (-1, -1)
+        return true
+    }
+
+    private func drop() {
         if let held = button { machine.button(held, down: false, x: x, y: y, clicks: clicks, flags: []) }
         button = nil
+    }
+
+    /// Right after some text the app may still tell of the time before.
+    private func selection() -> Int? {
+        guard lock.controlling, let selected = machine.selection else { return nil }
+        guard now() < taken else { return selected }
+        wait(until: taken)
+        return lock.controlling ? machine.selection : nil
     }
 
     /// One keystroke. What still waits in a slow app arrives even after Stop, so no long row may

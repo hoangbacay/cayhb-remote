@@ -245,19 +245,25 @@ test('đo độ trễ từ lúc màn hình Mac đổi tới lúc Safari hiện',
 
 test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
   await field.clear()
-  // A long text is on its way, and the app that gets it is slow.
+  // The other side pulls the pointer to the far end of the bar without a pause.
+  const [x, y, , h, screenW, screenH] = hand('bar', app.pid).split(' ').map(Number)
+  await safari.run((x, y) => { window.pull = setInterval(() => window.wire.send({ t: 'move', x, y }), 4) }, (x + 8) / (screenW - 1), (y + h / 2) / (screenH - 1))
+  // A long text is on its way too, and the app that gets it is slow.
+  const text = Array(12).fill(sentences.join(' ')).join(' ')
   await safari.run(text => {
     document.getElementById('text').focus()
     document.execCommand('insertText', false, text)
-  }, Array(4).fill(sentences.join(' ')).join(' '))
+  }, text)
   await until('the text comes', () => field.text.length > 40)
-  hand('press', app.pid, 'Dừng')
+  hand('stop', app.pid)
   const stopped = Date.now()
   await until('Safari is out', () => safari.run(() => document.getElementById('control').hidden))
   const [first, later] = [field.text.length, { length: field.text.length, at: stopped }]
   for (; Date.now() - stopped < 5000; await pause(20)) {
     if (field.text.length !== later.length) [later.length, later.at] = [field.text.length, Date.now()]
   }
+  await safari.run(() => clearInterval(window.pull))
+  assert.ok(first < text.length, 'the text was there before Stop, so this shows nothing')
   console.log(`${later.length - first} characters still came, the last one ${later.at - stopped} ms after Stop`)
   assert.ok(later.at - stopped < 2000, 'Stop does not stop')
   await safari.sees('Thiết bị này chưa được phép') // it was let in once

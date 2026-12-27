@@ -118,6 +118,12 @@ public final class Control {
         close(done)
     }
 
+    /// Somebody uses the mouse or the trackpad here. The remote hand leaves the pointer alone for a moment.
+    public func ownerPoints() {
+        hands.ownerPoints()
+        typing.async { self.hands.giveWay() }
+    }
+
     public func addDevice() {
         if state == .waiting { send(Message("pair-open")) }
     }

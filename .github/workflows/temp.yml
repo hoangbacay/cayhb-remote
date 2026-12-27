@@ -1,21 +1,32 @@
-# TEMP: what do browsers tell about a suggestion, and whose pointer is it?
+# TEMP: shows that the story fails without the new parts.
 name: temp
-on:
-  push:
-    paths: [.github/workflows/temp.yml]
+on: push
 permissions:
   contents: read
 jobs:
-  measure:
+  without:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [the-owners-turn, stop-at-once]
     runs-on: macos-15-intel
-    timeout-minutes: 15
-    env:
-      CAYHB_LIVE: 1
+    timeout-minutes: 25
     steps:
       - run: |
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
-      - run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - run: swift build --package-path mac --build-tests 2>&1 | grep -E "error|Compiling|Build" | tail -8
-      - run: swift test --package-path mac --skip-build --filter 'LiveTests/testMeasureErasing' > out.txt 2>&1; LC_ALL=C grep -a -E "MEASURE|error|Executed" out.txt
+          ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - run: |
+          if [ ${{ matrix.part }} = the-owners-turn ]; then
+            sed -i '' 's/ownerPoints: control.ownerPoints)/ownerPoints: {})/' mac/Sources/cayhb-remote/App.swift
+          else
+            sed -i '' 's/return press()/_ = 0/' mac/Sources/cayhb-remote/Banner.swift
+          fi
+          git diff | cat
+          test -n "$(git diff)"
+          mac/build.sh
+          sudo safaridriver --enable
+          node --test-reporter=spec mac/Tests/live/story.mjs
+        env:
+          CAYHB_LIVE: 1
