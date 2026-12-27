@@ -3,7 +3,7 @@ on: push
 permissions:
   contents: read
 jobs:
-  pointer:
+  mistaken:
     runs-on: macos-15-intel
     timeout-minutes: 14
     steps:
@@ -11,25 +11,36 @@ jobs:
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
+          python3 - <<'P'
+          p = 'mac/Tests/CayhbMacTests/LiveTests.swift'
+          s = open(p).read()
+          a = "        pump(2) { pad.notes.count == 2 }\n        XCTAssertEqual(pad.notes.map(\\.injected), [false, false])"
+          assert s.count(a) == 1
+          s = s.replace(a, "        pump(2) { pad.notes.count == 2 }\n        let first = pad.notes.map(\\.injected)\n        pump(0.3)\n        print(\"NOTES\", first, pad.notes.map(\\.injected), pad.notes.map(\\.kind.rawValue))")
+          open(p, 'w').write(s)
+          P
       - env:
           CAYHB_LIVE: 1
           NSUnbufferedIO: "YES"
-        run: swift test --package-path mac --filter 'LiveTests/test(Pointer|TheOwners|Notices|Tells|Captures|Follows|Stays)'
+        run: |
+          swift build --package-path mac --build-tests 2>&1 | tail -1
+          again() { for _ in $(seq $1); do swift test --package-path mac --skip-build --filter 'LiveTests/test(TellsWhether|TheOwners)' 2>&1 | grep -aE "NOTES|error:" || true; done; }
+          echo quiet; again 25 | sort | uniq -c
+          for _ in 1 2 3 4 5 6; do yes > /dev/null & done
+          echo busy; again 25 | sort | uniq -c
   face:
     strategy:
       fail-fast: false
       matrix:
-        code: [new, old]
         turn: [1, 2]
     runs-on: macos-15
     timeout-minutes: 25
     env:
       CAYHB_LIVE: 1
-      SHOTS: 1
     steps:
       - run: |
           git init -q .
-          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" $([ ${{ matrix.code }} = new ] && echo "$GITHUB_SHA" || echo 33203a447d62c20feec11298ccca59fa09558279)
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
           ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - run: |
@@ -40,7 +51,6 @@ jobs:
               open(p, 'w').write(s.replace(a, b))
           edit('internal/page/static/app.js', "  } catch {\n    if (await able())", "  } catch (e) {\n    await fetch('/why?' + encodeURIComponent(`${e.name}: ${e.message}, able ${await able()}`)).catch(() => {})\n    if (await able())")
           edit('mac/Tests/live/iphone.mjs', "  opened ||= path === '/api/hello'\n", "  opened ||= path === '/api/hello'\n  if (path.startsWith('/why')) console.log('WHY', decodeURIComponent(path))\n")
-          edit('mac/Tests/live/iphone.mjs', "'-parallel-testing-enabled', 'NO',", "'-parallel-testing-enabled', 'NO', '-only-testing:Phone/Phone/test1IsLetInForOnce', '-only-testing:Phone/Phone/test9IsRememberedByFaceID',")
           P
           mac/build.sh > /dev/null
       - run: |
@@ -57,5 +67,5 @@ jobs:
       - run: node mac/Tests/live/iphone.mjs
       - if: ${{ always() }}
         run: |
-          xcrun simctl spawn "$CAYHB_IPHONE" log show --last 4m --style compact --info --predicate 'process == "coreauthd" OR process CONTAINS[c] "biometric" OR process CONTAINS "AuthenticationServices" OR subsystem CONTAINS "LocalAuthentication" OR subsystem CONTAINS "AuthenticationServices"' > log.txt || true
-          wc -l log.txt; grep -iE "error|fail|biometr|enrol|match|lock|cancel" log.txt | cut -c1-260 | tail -120
+          xcrun simctl spawn "$CAYHB_IPHONE" log show --last 9m --style compact --info --predicate 'process == "coreauthd" OR process CONTAINS[c] "biometric" OR process CONTAINS "AuthenticationServices" OR subsystem CONTAINS "LocalAuthentication" OR subsystem CONTAINS "AuthenticationServices"' > log.txt || true
+          grep -vE "Accessibility|xpc:connection|BackgroundTask" log.txt | grep -iE "returned|simulateMatching|Backoff|enrol|lockout|error|starting|finished|cancel" | cut -c12-240 | tail -260
