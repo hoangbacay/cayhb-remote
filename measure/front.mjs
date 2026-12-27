@@ -21,7 +21,7 @@ for (const mode of ['text', 'password', 'text', 'password']) {
   await say(mode, 'code')
   const code = (await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])).replaceAll(' ', '')
   const phone = new Phone()
-  await phone.call('pair', { code, name: 'x' })
+  await phone.call('code', { code, name: 'x' })
   await pause(1500)
   await say(mode, 'question')
   hand('type', '123456')
