@@ -18,4 +18,4 @@ jobs:
           git checkout -q FETCH_HEAD
       - run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       - run: swift build --package-path mac --build-tests 2>&1 | grep -E "error|Compiling|Build" | tail -8
-      - run: swift test --package-path mac --skip-build --filter 'LiveTests/testMeasureErasing' 2>&1 | grep -E "MEASURE|error|Executed"
+      - run: swift test --package-path mac --skip-build --filter 'LiveTests/testMeasureErasing' > out.txt 2>&1; LC_ALL=C grep -a -E "MEASURE|error|Executed" out.txt
