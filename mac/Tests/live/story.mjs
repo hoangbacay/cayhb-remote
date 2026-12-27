@@ -157,14 +157,11 @@ test('con trỏ trong Safari có đúng hình của Mac', async () => {
       return canvas.hidden ? null : `${canvas.style.cssText} ${canvas.toDataURL()}`
     })
   }
-  const [arrow, beam] = [await look(patch), await look(text)]
-  console.log('MEASURE', hand('pointer').trim(), JSON.stringify([text, patch, (await field.ask('where')).active, hand('front').trim()]), arrow?.slice(0, 90), beam?.slice(0, 90))
-  console.log('MEASURE', arrow?.length, beam?.length, (await look(text))?.length, (await look([text[0] + 5, text[1] + 5]))?.length)
-  shot('con-tro-chu')
-  assert.ok(arrow && beam, 'no picture of the pointer')
-  assert.notEqual(arrow, beam, 'it looks the same over text')
+  const [finger, beam] = [await look(patch), await look(text)]
+  assert.ok(finger && beam, 'no picture of the pointer')
+  assert.ok(finger !== beam, 'it looks the same over text')
   shot('con-tro')
-  assert.equal(await look(patch), arrow)
+  assert.ok(await look(patch) === finger)
 })
 
 test('từ xa không giấu được dải đỏ', async () => {
@@ -357,7 +354,8 @@ test('chương trình lạ nằm ở chỗ của phần mạng thì không đư�
       #include <unistd.h>
       int main(void) { // it may do that also in the box of the network part
         struct sockaddr_in here = { .sin_family = AF_INET, .sin_port = htons(8787), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-        int s = socket(AF_INET, SOCK_STREAM, 0);
+        int s = socket(AF_INET, SOCK_STREAM, 0), again = 1;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &again, sizeof again); // the app was there a moment ago
         if (bind(s, (struct sockaddr *)&here, sizeof here) || listen(s, 1)) return 1;
         pause();
       }`,

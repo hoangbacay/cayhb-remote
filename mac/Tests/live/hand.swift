@@ -59,6 +59,11 @@ var passwordIsAsked: Bool {
     return windows.contains { $0[kCGWindowOwnerName as String] as? String == "SecurityAgent" }
 }
 
+/// Something with a pointer of its own.
+final class Patch: NSView {
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
+
 final class Field: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     private let window = NSWindow(contentRect: NSRect(x: 40, y: 60, width: 420, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
     private let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 320))
@@ -76,7 +81,7 @@ final class Field: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
         password.delegate = self
         text.font = .systemFont(ofSize: 14)
         for (i, color) in colors.enumerated() {
-            let view = NSView(frame: NSRect(x: 105 * i, y: 0, width: 105, height: 100))
+            let view = Patch(frame: NSRect(x: 105 * i, y: 0, width: 105, height: 100))
             view.wantsLayer = true
             view.layer?.backgroundColor = color.cgColor
             patch.addSubview(view)
