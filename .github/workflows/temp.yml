@@ -1,0 +1,39 @@
+name: temp
+on: push
+permissions:
+  contents: read
+jobs:
+  part:
+    strategy:
+      fail-fast: false
+      matrix:
+        tests:
+          - CayhbCoreTests|EncoderTests|HelperTests|OwnerTests|SignedTests
+          - LiveTests/test(TypesVietnamese|ErasesWhole|Corrects|TypesAPassword|TypesAfter|TypesInTextEdit|Keys)
+          - LiveTests/testErasesOneCharacterOnWebPages
+          - LiveTests/test(TypesOnWebPages|TypesHalfWords|TypesWhileTelex)
+          - LiveTests/test(Pointer|TheOwners|Notices|Tells|Captures|Follows|Stays)
+    runs-on: macos-15-intel
+    timeout-minutes: 14
+    steps:
+      - run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - run: mac/build.sh > /dev/null && swift build --package-path mac --build-tests 2>&1 | tail -1
+      - env:
+          CAYHB_LIVE: 1
+          CAYHB_HELPER: ${{ github.workspace }}/build/cayhb-remote.app/Contents/MacOS/cayhb-helper
+          NSUnbufferedIO: "YES"
+        run: |
+          swift test --package-path mac --skip-build --filter '${{ matrix.tests }}' > out.txt 2>&1 &
+          for i in $(seq 1 420); do kill -0 $! 2>/dev/null || break; sleep 1; done
+          grep -aE "passed|failed|started|error|skipped|pictures|changes" out.txt | grep -v "Suite" | tail -60
+          if kill -0 $! 2>/dev/null; then
+            echo "STILL RUNS"; tail -5 out.txt
+            sample xctest 2 -file sample.txt > /dev/null; sed -n '/Call graph/,/Total number/p' sample.txt | head -150
+            exit 1
+          fi
+          wait $!
