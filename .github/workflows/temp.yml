@@ -1,4 +1,4 @@
-# TEMP: one measurement.
+# TEMP: one measurement, again.
 name: temp
 on:
   push:
