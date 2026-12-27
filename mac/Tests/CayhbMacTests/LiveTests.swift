@@ -562,6 +562,27 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(pictures.value.count, last, "a capture that nobody wants")
     }
 
+    /// It starts with 30 a second and changes to 60 where the screen and the encoder can do that.
+    func testFollowsMovementWithoutAGap() {
+        let times = Shared<[Double]>([])
+        mac.connect(show: { _ in times.change { $0.append(ProcessInfo.processInfo.systemUptime) } }, stopped: { XCTFail("nobody stopped it") })
+        mac.begin()
+        defer { mac.end() }
+        mac.encode(kbps: 8000)
+        pump(30) { !times.value.isEmpty }
+        let start = ProcessInfo.processInfo.systemUptime
+        while ProcessInfo.processInfo.systemUptime < start + 8 {
+            pad.shade.toggle()
+            pump(0.005)
+        }
+        let got = times.value.filter { $0 >= start }
+        let seconds = (0..<8).map { second in got.filter { Int($0 - start) == second }.count }
+        let gap = zip(got, got.dropFirst()).map { $1 - $0 }.max() ?? .infinity
+        print("pictures in each second: \(seconds), the longest gap \(Int(gap * 1000)) ms")
+        XCTAssertGreaterThan(seconds.min() ?? 0, 10)
+        XCTAssertLessThan(gap, 0.6)
+    }
+
     /// The kind that the system ignores on battery.
     func testStaysReachableOnlyWhenToldTo() {
         XCTAssertFalse(keeps(kIOPMAssertionTypePreventSystemSleep))

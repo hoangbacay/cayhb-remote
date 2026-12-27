@@ -1,8 +1,8 @@
-# Throwaway, goes again before the work is done.
+# Throwaway.
 name: measure
 on:
   push:
-    paths: [measure/**, .github/workflows/measure.yml]
+    paths: [.github/workflows/measure.yml]
 permissions:
   contents: read
 jobs:
@@ -10,10 +10,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26]
-    runs-on: ${{ matrix.os }}
+        on: [macos-26, macos-15]
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
       - run: |
-          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
-          measure/mac.sh
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          sw_vers
+          swift test --package-path mac --filter "LiveTests/test(Follows|Captures|TellsHow|TellsWhether)|EncoderTests" 2>&1 | grep -vE "XCTest.*Platform|warning"
+        env:
+          CAYHB_LIVE: 1

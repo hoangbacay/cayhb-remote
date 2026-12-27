@@ -5,8 +5,6 @@ import ScreenCaptureKit
 
 /// Captures the main display, from begin to end and never otherwise.
 final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
-    static let framesPerSecond = 30
-
     private let queue = DispatchQueue(label: "cayhb.screen", qos: .userInteractive)
     private lazy var encoder = Encoder(queue: queue) { [unowned self] in show($0) }
     private var show: (VideoFrame) -> Void = { _ in }
@@ -14,6 +12,8 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
     private var number = 0 // of the capture, to notice that it is not wanted any more
     private var running = false
     private var stream: SCStream?
+    private var settings = SCStreamConfiguration()
+    private var rate = 0 // pictures a second, as the stream knows it
 
     /// stopped is called when the owner ends the capture with a button of the system.
     func connect(show: @escaping (VideoFrame) -> Void, stopped: @escaping () -> Void) {
@@ -60,10 +60,10 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private func start(_ display: SCDisplay) {
-        let settings = SCStreamConfiguration()
+        settings = SCStreamConfiguration()
         settings.width = display.width & ~1 // the encoder needs even numbers
         settings.height = display.height & ~1
-        settings.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(Self.framesPerSecond))
+        follow()
         settings.queueDepth = 5 // the encoder keeps the last one and may hold two more
         settings.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         settings.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
@@ -82,6 +82,12 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
                 }
             }
         }
+    }
+
+    /// Asks for as many pictures as the encoder can take now.
+    private func follow() {
+        rate = encoder.rate
+        settings.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(rate))
     }
 
     private func close() {
@@ -120,5 +126,8 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
               let status = notes.first?[.status] as? Int, status == SCFrameStatus.complete.rawValue, // others mean: nothing new
               let pixels = CMSampleBufferGetImageBuffer(sample) else { return }
         encoder.show(pixels)
+        guard rate != encoder.rate else { return }
+        follow()
+        stream.updateConfiguration(settings) { _ in }
     }
 }

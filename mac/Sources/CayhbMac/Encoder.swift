@@ -5,6 +5,9 @@ import VideoToolbox
 
 /// Turns pictures of the screen into H.264. Everything happens on the queue that it gets.
 final class Encoder {
+    /// Pictures a second that it can take now.
+    var rate: Int { pace.rate }
+
     private static let atOnce = 2 // pictures inside the encoder; more would only wait there
     private static let patience = 0.1 // seconds for a picture to come out again
     private static let repeats = 5 // a still picture is sent again, sharper each time
@@ -20,7 +23,9 @@ final class Encoder {
     private var kbps = 0
     private var last: CVPixelBuffer?
     private var whole = true // the next picture must not build on earlier ones
-    private var inside: Set<Int> = [] // turns
+    private var inside: [Int: Double] = [:] // since when, by turn
+    private var pace = Pace()
+    private var expected = 0 // pictures a second, as the session knows it
     private var late = false // there was no room for the last picture
     private var came = false // a picture has come out of this session
     private var keeps = false // this encoder gives a picture back only when it is pushed
@@ -37,6 +42,9 @@ final class Encoder {
 
     /// The screen looks different now.
     func show(_ pixels: CVPixelBuffer) {
+        let system = ProcessInfo.processInfo
+        let hot = system.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue || system.isLowPowerModeEnabled
+        pace.came(system.systemUptime, hot: hot)
         last = pixels
         left = Self.repeats
         encode()
@@ -53,6 +61,7 @@ final class Encoder {
     func bitrate(_ kbps: Int) {
         let paused = self.kbps == 0
         self.kbps = kbps
+        pace.network(kbps: kbps)
         if kbps > 0, let session { limit(session) }
         if paused { keyFrame() }
     }
@@ -61,12 +70,14 @@ final class Encoder {
         close()
         kbps = 0
         last = nil
+        pace = Pace()
     }
 
     private func encode() {
         guard kbps > 0, let last else { return }
         guard inside.count < Self.atOnce else {
             late = true
+            pace.late(ProcessInfo.processInfo.systemUptime)
             return
         }
         late = false
@@ -76,7 +87,7 @@ final class Encoder {
         let options = whole ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
         whole = false
         turn += 1
-        inside.insert(turn)
+        inside[turn] = ProcessInfo.processInfo.systemUptime
         let (number, turn) = (number, turn)
         let status = VTCompressionSessionEncodeFrame(
             session, imageBuffer: last, presentationTimeStamp: time, duration: .invalid, frameProperties: options, infoFlagsOut: nil
@@ -101,15 +112,17 @@ final class Encoder {
     /// there is no more room inside. Waiting for them would make each picture late, so once an encoder
     /// is known to do that, it is pushed at once. The first picture of a session is slow anywhere.
     private func push(_ number: Int, _ turn: Int) {
-        guard number == self.number, inside.contains(turn), let session else { return }
+        guard number == self.number, inside[turn] != nil, let session else { return }
         keeps = keeps || came
         VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
     }
 
     private func finished(_ number: Int, _ turn: Int, _ status: OSStatus, _ sample: CMSampleBuffer?) {
         guard number == self.number else { return }
-        inside.remove(turn)
+        let since = inside.removeValue(forKey: turn)
         guard status == noErr else { return close() } // the next picture starts a new session
+        let now = ProcessInfo.processInfo.systemUptime
+        pace.done(now, took: now - (since ?? now))
         came = true
         if let sample, let picture = Self.picture(sample) { deliver(picture) }
         if late { encode() }
@@ -117,7 +130,10 @@ final class Encoder {
 
     private func session(for pixels: CVPixelBuffer) -> VTCompressionSession? {
         let (w, h) = (CVPixelBufferGetWidth(pixels), CVPixelBufferGetHeight(pixels))
-        if let session, (w, h) == (width, height) { return session }
+        if let session, (w, h) == (width, height) {
+            if expected != rate { expect(session) }
+            return session
+        }
         close()
         var made: VTCompressionSession?
         VTCompressionSessionCreate(
@@ -129,7 +145,6 @@ final class Encoder {
             kVTCompressionPropertyKey_RealTime: true,
             kVTCompressionPropertyKey_ProfileLevel: profile,
             kVTCompressionPropertyKey_AllowFrameReordering: false,
-            kVTCompressionPropertyKey_ExpectedFrameRate: Screen.framesPerSecond,
             // Whole pictures are big. The phone asks for one when it needs it.
             kVTCompressionPropertyKey_MaxKeyFrameInterval: 7200,
             kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration: 240,
@@ -142,6 +157,7 @@ final class Encoder {
         // Keep as few pictures inside as this encoder can do with. Some refuse all of these.
         _ = (0...2).first { VTSessionSetProperty(made, key: kVTCompressionPropertyKey_MaxFrameDelayCount, value: $0 as CFNumber) == noErr }
         limit(made)
+        expect(made)
         (session, width, height, whole) = (made, w, h, true)
         return made
     }
@@ -152,11 +168,16 @@ final class Encoder {
         VTSessionSetProperty(session, key: kVTCompressionPropertyKey_DataRateLimits, value: [bytes, 1] as CFArray)
     }
 
+    private func expect(_ session: VTCompressionSession) {
+        expected = rate
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: expected as CFNumber)
+    }
+
     private func close() {
         if let session { VTCompressionSessionInvalidate(session) }
         session = nil
         number += 1
-        (inside, late, came, whole) = ([], false, false, true)
+        (inside, late, came, whole) = ([:], false, false, true)
     }
 
     private static func picture(_ sample: CMSampleBuffer) -> VideoFrame? {
