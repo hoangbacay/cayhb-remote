@@ -89,6 +89,6 @@ Xong, commit `2dd4ba6`. `Trackpad` nhận thời gian qua `later(fn, ms)`, `fn(n
 
 ### Task 7: Kiểm tra trọn bộ, tài liệu
 
-- [ ] `all.sh`, `check` và `iphone` trên GitHub, dựng bằng bộ công cụ thời macOS 13.
+- [x] `all.sh`, `check` và `iphone` trên GitHub, dựng bằng bộ công cụ thời macOS 13.
 - [x] Gỡ `measure/`. Sửa `HANDOFF.md`, `README.md`, `CLAUDE.md`, sổ quyết định.
 - [x] Tự đọc lại toàn bộ thay đổi, ghi rõ là tự đọc.
