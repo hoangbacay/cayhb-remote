@@ -40,7 +40,7 @@ Chủ máy dùng iPhone để xem và điều khiển MacBook khi không ngồi 
 
 ## Hai phần chạy trên Mac
 
-**Ứng dụng Mac (Swift)** giữ quyền chụp màn hình và điều khiển. Nó hiện hộp thoại duyệt, thông báo đang bị điều khiển và nút dừng. Đây là chốt cuối: khi chưa có phiên hợp lệ, nó không chụp hình và bỏ qua mọi lệnh, kể cả khi phần mạng bị lỗi hoặc bị chiếm.
+**Ứng dụng Mac (Swift)** giữ quyền chụp màn hình và điều khiển. Nó hiện hộp thoại duyệt, thông báo đang bị điều khiển và nút dừng. Đây là chốt cuối: khi chưa có phiên hợp lệ, nó không chụp hình và bỏ qua mọi lệnh. Bản đầu tin lời phần mạng rằng phiên hợp lệ. Từ 27/12/2026 ứng dụng tự ra câu hỏi cho khóa của thiết bị và tự kiểm chữ ký, nên phần mạng bị chiếm không tự mở được phiên. Nó vẫn lợi dụng được hai lúc: khi một thiết bị được phép đang điều khiển, và khi chủ máy đang duyệt thiết bị mới. Bấm Dừng thì vẫn dừng.
 
 **Phần mạng (Go)** là tiến trình con của ứng dụng Mac. Nó phục vụ trang web, kiểm tra thiết bị và chuyển video bằng WebRTC (thư viện mã nguồn mở Pion). Hai phần nói chuyện qua ống dẫn nội bộ, không mở cổng nào cho nhau.
 
@@ -65,7 +65,7 @@ Chủ máy dùng iPhone để xem và điều khiển MacBook khi không ngồi 
 - Chỉ một thiết bị điều khiển tại một thời điểm. Cùng thiết bị vào lại thì thay phiên cũ.
 - Người lạ thử sai chỉ bị chặn theo địa chỉ của họ. Thiết bị đã nhớ có hạn mức riêng nên không bị khóa lây.
 - Máy chỉ được giữ thức khi đang có phiên. Từ 26/12/2026 thì cả khi đang bật truy cập và cắm sạc, xem [bản cho MacBook Intel](2026-12-26-intel-macbook-design.md).
-- Danh sách thiết bị và khóa nằm trong `~/Library/Application Support/cayhb-remote`, chỉ tài khoản chủ máy đọc được.
+- Danh sách thiết bị và khóa nằm trong `/Library/Application Support/cayhb-remote` (từ 26/12/2026), chỉ tài khoản chủ máy đọc được và chỉ quản trị viên ghi được.
 - Kiểm tra chữ ký Face ID bằng thư viện chuẩn của Go, để không thêm thư viện ngoài.
 
 ## Bản thử đầu tiên

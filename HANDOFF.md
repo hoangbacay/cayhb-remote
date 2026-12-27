@@ -35,7 +35,7 @@ Bản nháp cũ dùng Node và JPEG còn ở [wip/browser-host](https://github.c
 ```sh
 go vet ./... && go test -race ./...   # phần mạng
 node --test test/*.test.mjs           # gõ chữ, cử chỉ, phím của trang
-node test/e2e.mjs                     # 38 tình huống trọn luồng, 15 cho PC, cần Playwright, Chromium và ffmpeg
+node test/e2e.mjs                     # 39 tình huống trọn luồng, 15 cho PC, cần Playwright, Chromium và ffmpeg
 swift test --package-path mac         # ứng dụng Mac
 mac/build.sh                          # dựng build/cayhb-remote.app cho Intel, macOS 13
 ```
@@ -63,6 +63,8 @@ Thay phần mạng trong một ứng dụng đã dựng thì phải ký lại b�
 - Mật khẩu có chữ có dấu, hay ký tự không nằm trên bàn phím Latinh của Mac, có thể thiếu một đoạn nếu ngừng tay khoảng 1 giây giữa chừng. Lúc đó macOS mở ô gợi ý mật khẩu và nuốt đoạn kế tiếp. Mật khẩu chỉ có chữ không dấu, số và dấu thường thì không bị.
 - Trang web vừa mở trong Chrome mà chưa hiện hình thì chưa nhận phím, kể cả phím của bàn phím Mac. Gõ đúng lúc đó có thể thiếu dấu cách và chữ số. Trang nặng tới mức hiện chữ chậm hơn 1/4 giây thì macOS vẫn có thể tưởng hai dấu cách liền nhau và chèn thừa dấu chấm.
 - iPhone lỡ xóa khóa Face ID trong mục Mật khẩu thì trang vẫn chỉ mời quét mặt. Xóa thiết bị đó trong menu trên Mac rồi thêm lại.
+- Trang web trong Chrome và các ứng dụng làm theo kiểu đó không cho biết chỗ nào đang được chọn. Vì vậy ở đó, xóa trong ô chữ đã đầy (như ô mã 6 chữ cái) mất hai ký tự. Ô chỉ có số thì đúng. Ở ô số có gợi ý, lần xóa đầu chỉ bỏ gợi ý, như khi gõ bằng bàn phím của Mac.
+- Phần mạng bị chiếm thì không tự mở được phiên, nhưng lợi dụng được phiên đang mở và lúc chủ máy đang duyệt thiết bị mới. Bấm Dừng vẫn dừng.
 - Hình chụp theo cỡ hiển thị, không theo từng điểm Retina, để máy Intel cũ chạy nhẹ. Phóng to thì chữ kém nét hơn.
 - Chỉ thấy màn hình chính, không có tiếng, không chép được tệp. Nút Chép và Dán làm việc ngay trên Mac. Chữ chép trên iPhone thì dán vào ô gõ được, chữ chép trên Mac thì chưa sang iPhone được. Phím tắt tính theo bàn phím kiểu Mỹ.
 - Trên PC, ngoài toàn màn hình thì trình duyệt giữ riêng Ctrl+W, Ctrl+T, Ctrl+N và Ctrl+Tab. Trang hỏi lại trước khi bị đóng. Ở toàn màn hình, Firefox và Safari không cho trang nhận phím Esc, bấm là thoát.
@@ -78,7 +80,7 @@ Thay phần mạng trong một ứng dụng đã dựng thì phải ký lại b�
 Mỗi việc cần chủ dự án đồng ý riêng. Việc 1 đã được đồng ý.
 
 1. **Chạy trên MacBook thật, vẫn chỉ trong máy.** Cấp hai quyền, thử menu, dải đỏ và nút Dừng, gõ với bộ gõ đang dùng, đo tải CPU, xem màn hình khóa có mở được từ xa không.
-2. **Nhúng Tailscale để iPhone và PC vào được từ xa.** Phải làm cùng lúc: giới hạn số kết nối của người lạ, lấy đúng địa chỉ người gọi sau trạm trung chuyển, nới luật hộp cát vừa đủ, có đường vòng khi hai máy không nối thẳng được. Mac có thể hỏi cho phép nhận kết nối đến, và từ macOS 15 hỏi thêm quyền Mạng nội bộ.
+2. **Nhúng Tailscale để iPhone và PC vào được từ xa.** Phải làm cùng lúc: giới hạn số kết nối của người lạ, lấy đúng địa chỉ người gọi sau trạm trung chuyển, nới luật hộp cát vừa đủ, có đường vòng khi hai máy không nối thẳng được, tự chạy lại phần mạng vài lần khi nó hỏng lúc chủ máy đang ở xa, cách để chủ máy biết trang mình mở là trang thật (như mã QR trên Mac). Mac có thể hỏi cho phép nhận kết nối đến, và từ macOS 15 hỏi thêm quyền Mạng nội bộ.
 3. **Thử trên iPhone thật.** Face ID và cookie của Safari, bàn phím tiếng Việt, xoay ngang, 4G/5G. Trước đó iPhone phải bật Chuỗi khóa iCloud và xác thực hai yếu tố, không thì [không lưu được khóa Face ID](https://support.apple.com/guide/iphone/use-passkeys-to-sign-in-to-websites-and-apps-iphf538ea8d0/ios).
 4. **Thử trên PC thật.** Windows Hello, Unikey, Chrome và Edge, toàn màn hình.
 

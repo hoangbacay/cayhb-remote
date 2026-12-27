@@ -64,6 +64,20 @@ Những điều đã có trong [thiết kế](../specs/2026-12-26-six-improvemen
 | Đang ở 60 mà hai giây liền chỉ được 15 đến 39 hình thì về 30 | Mac Intel ảo được 19 đến 26 hình mỗi giây mà bộ nén không báo trễ, còn ở 30 thì được 28 | Xem phim 24 đến 30 hình/giây thì Mac khỏe cũng ở 30 |
 | Chờ lâu nhất 2 phút rồi thử lại 60, không phải 5 phút | Xem phim xong thì không phải đợi lâu mới mượt lại | Mac yếu kém mượt khoảng 2 giây mỗi 2 phút |
 
+## Sau lần đọc độc lập, 27/12/2026
+
+Một trợ lý khác đọc lại toàn bộ mã. Những điều dưới đây sửa theo kết quả đó.
+
+| Quyết định | Vì sao | Nếu sai thì mất gì |
+| --- | --- | --- |
+| Ứng dụng tự ra câu hỏi cho khóa của thiết bị, đổi mỗi phút, và tự kiểm chữ ký. Ba câu gần nhất còn dùng được, mỗi câu một lần | Trước đó ứng dụng tin lời phần mạng rằng ai được vào. Phần mạng bị chiếm thì tự mở được phiên | Quét Face ID hay Windows Hello chậm quá 2 phút thì phải quét lại |
+| Thiết bị vừa được nhớ có 10 giây để vào thẳng, thiết bị được duyệt một lần thì vào đúng một lần | Chủ máy vừa duyệt nó xong, chưa có gì để ký | Phần mạng bị chiếm đúng lúc đó thì chiếm được lượt vào này, hoặc đưa khóa của nó vào danh sách dưới tên thiết bị vừa duyệt |
+| Người lạ có cookie lấy trộm chỉ dùng hết lượt thử của địa chỉ họ | Trước đó họ làm chủ máy không vào được | Khi có trạm trung chuyển thì phải lấy đúng địa chỉ người gọi, xem bước 2 trong [HANDOFF.md](../../../HANDOFF.md) |
+| Chuột hay bàn rê của Mac được ưu tiên: con trỏ từ xa ngừng tới 2 giây sau lần chạm cuối. Chữ và phím vẫn sang | Người ở xa rê chuột liên tục thì chủ máy không đưa được con trỏ tới nút Dừng | Chạm nhầm bàn rê thì cú nhấp từ xa trong 2 giây đó bị bỏ |
+| Trước khi xóa, ứng dụng hỏi macOS có bao nhiêu ký tự đang được chọn, không hỏi nội dung. Không ai trả lời thì đoán theo chữ vừa gõ: có chữ cái thì gửi ký tự rỗng trước, chỉ có số thì không | Ô số, ô mã và ô đã đầy không nhận ký tự rỗng, nên mỗi lần xóa mất hai ký tự | Trang web trong Chrome không trả lời, xem giới hạn trong [HANDOFF.md](../../../HANDOFF.md). Sửa chữ ngay sau khi gõ thì chờ tới 1/4 giây |
+| Phần mạng giữ cả hai địa chỉ của `localhost`, không giữ được đủ thì không chạy | Chương trình khác giữ một địa chỉ thì đưa được trang giả cho trình duyệt trên máy này | Có chương trình khác dùng cổng 8787 thì phải tắt nó trước |
+| Mac dò địa chỉ mạng của mình nhiều nhất 3 giây | Mạng treo thì lần nối sau phải chờ mãi | Mạng rất chậm thì thiếu vài đường nối |
+
 ## Bên trong
 
 | Quyết định | Vì sao | Nếu sai thì mất gì |

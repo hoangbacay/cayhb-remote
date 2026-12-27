@@ -4,11 +4,27 @@ on: push
 permissions:
   contents: read
 jobs:
+  addresses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - run: |
+          go test -v ./cmd/... | grep -E "^(---|ok|FAIL)"
+          f=cmd/cayhb-helper/main.go; cp $f good
+          try() { git diff --stat | cat; go test ./cmd/... | grep -E "main_test|^ok|^FAIL" ; cp good $f; }
+          echo "one address"; sed -i 's/first, second}, nil/first}, second.Close()/' $f; try
+          echo "goes on"; perl -0pi -e 's/case err != nil:\n\t\tfirst.Close\(\)\n\t\treturn nil, err/case err != nil:\n\t\treturn []net.Listener{first}, nil/' $f; try
+          echo "holds on"; perl -0pi -e 's/case err != nil:\n\t\tfirst.Close\(\)/case err != nil:/' $f; try
   without:
     strategy:
       fail-fast: false
       matrix:
-        part: [the-owners-turn, stop-at-once]
+        part: [the-owners-turn]
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
@@ -18,11 +34,7 @@ jobs:
           git checkout -q FETCH_HEAD
           ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - run: |
-          if [ ${{ matrix.part }} = the-owners-turn ]; then
-            sed -i '' 's/ownerPoints: control.ownerPoints)/ownerPoints: {})/' mac/Sources/cayhb-remote/App.swift
-          else
-            sed -i '' 's/return press()/_ = 0/' mac/Sources/cayhb-remote/Banner.swift
-          fi
+          sed -i '' 's/ownerPoints: control.ownerPoints)/ownerPoints: {})/' mac/Sources/cayhb-remote/App.swift
           git diff | cat
           test -n "$(git diff)"
           mac/build.sh

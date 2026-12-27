@@ -90,7 +90,7 @@ func (g *Gate) Access(on bool, round uint64, challenge []byte) {
 func (g *Gate) Renew(round uint64, challenge []byte) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if !g.on || round != g.round {
+	if round != g.round {
 		return
 	}
 	g.challenges = append(g.challenges, challenge)

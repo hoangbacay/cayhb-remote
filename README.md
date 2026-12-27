@@ -15,7 +15,7 @@ Xóa thiết bị đã nhớ trong menu, macOS cũng hỏi mật khẩu.
 
 Cắm sạc và để mở nắp MacBook. Khi đang bật điều khiển từ xa và cắm sạc, Mac không tự ngủ. Dùng pin thì Mac ngủ như thường, và lúc ngủ không thiết bị nào vào được.
 
-Trong lúc bị điều khiển, Mac hiện dải đỏ có nút **Dừng**. Bấm Dừng là ngắt ngay và tắt truy cập cho tới khi chủ máy bật lại.
+Trong lúc bị điều khiển, Mac hiện dải đỏ có nút **Dừng**. Bấm Dừng là ngắt ngay và tắt truy cập cho tới khi chủ máy bật lại. Ai chạm chuột hay bàn rê của Mac thì được ưu tiên: con trỏ từ xa đứng yên cho tới 2 giây sau đó.
 
 Khi Mac đang ở ô mật khẩu, ô gõ chữ trên trang che chữ lại. Bấm **Hiện chữ** nếu muốn gõ bình thường.
 
@@ -33,7 +33,7 @@ Khi Mac đang ở ô mật khẩu, ô gõ chữ trên trang che chữ lại. B�
 - Thiết bị đã nhớ cần cả khóa Face ID hoặc Windows Hello lẫn cookie.
 - Mỗi lúc chỉ một thiết bị điều khiển. Phiên tự hết khi 10 phút không ai dùng, vào lại phải xác nhận lại.
 - Hình và chữ được mã hóa từ iPhone hay PC tới Mac. Không ghi màn hình, chữ gõ, mã hay khóa vào nhật ký.
-- Phần nói chuyện với mạng bị nhốt riêng: không đọc hay ghi tệp nào khác, không chạy được chương trình khác, không tự chụp được màn hình. Nó chỉ nhận hình khi thiết bị được phép đang điều khiển. Chương trình lạ đặt vào chỗ của nó thì ứng dụng không chạy.
+- Phần nói chuyện với mạng bị nhốt riêng: không đọc hay ghi tệp nào khác, không chạy được chương trình khác, không tự chụp được màn hình. Nó chỉ nhận hình khi thiết bị được phép đang điều khiển, và không tự cho ai vào được vì ứng dụng tự kiểm chữ ký của thiết bị. Nếu chính nó bị chiếm thì kẻ chiếm còn lợi dụng được phiên đang mở, hay lúc chủ máy đang duyệt thiết bị mới. Chương trình lạ đặt vào chỗ của nó thì ứng dụng không chạy.
 - Ai được cho điều khiển thì làm được mọi việc như người ngồi trước máy. Chỉ duyệt máy mình đang cầm trên tay.
 
 Yêu cầu bắt buộc của dự án nằm trong [CLAUDE.md](CLAUDE.md).

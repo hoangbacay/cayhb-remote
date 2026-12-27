@@ -3,7 +3,6 @@ import AppKit
 /// Says that somebody controls this Mac, above everything else, with a button that ends it.
 final class Banner: NSPanel {
     private let text = NSTextField(labelWithString: "")
-    private let button = NSButton(title: "Dừng", target: nil, action: nil)
     private let stop: () -> Void
     private var grip = NSPoint.zero // where a hand holds it
 
@@ -23,8 +22,7 @@ final class Banner: NSPanel {
         text.textColor = .white
         text.lineBreakMode = .byTruncatingTail
         text.widthAnchor.constraint(lessThanOrEqualToConstant: 420).isActive = true
-        button.target = self
-        button.action = #selector(press)
+        let button = NSButton(title: "Dừng", target: self, action: #selector(press))
         button.bezelStyle = .rounded
         let row = NSStackView(views: [text, button])
         row.spacing = 12
@@ -46,10 +44,6 @@ final class Banner: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
-        // At once, and also while the remote hand holds down a key that would change the click.
-        if [.leftMouseDown, .rightMouseDown].contains(event.type), button.convert(button.bounds, to: nil).contains(event.locationInWindow) {
-            return press()
-        }
         if event.type == .leftMouseDown { grip = event.locationInWindow }
         if event.type == .leftMouseDragged {
             place(at: NSPoint(x: NSEvent.mouseLocation.x - grip.x, y: NSEvent.mouseLocation.y - grip.y))

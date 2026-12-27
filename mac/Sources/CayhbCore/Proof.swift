@@ -14,7 +14,7 @@ public struct Proof: Codable, Equatable {
 
     /// Whether it is a sign-in that answers this question. Whose key it was is for the signature to say.
     func answers(_ question: Data) -> Bool {
-        guard authData.count >= 37, authData[authData.startIndex + 32] & 5 == 5, // somebody was there and recognised
+        guard authData.count > 32, authData[authData.startIndex + 32] & 5 == 5, // somebody was there and recognised
               let client = try? JSONDecoder().decode(Client.self, from: clientData)
         else { return false }
         return client.type == "webauthn.get" && client.challenge == Self.text(question)

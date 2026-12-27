@@ -245,17 +245,19 @@ test('đo độ trễ từ lúc màn hình Mac đổi tới lúc Safari hiện',
 
 test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
   await field.clear()
-  // The other side pulls the pointer to the far end of the bar without a pause.
+  // The other side keeps pulling the pointer to the far end of the bar.
   const [x, y, , h, screenW, screenH] = hand('bar', app.pid).split(' ').map(Number)
   await safari.run((x, y) => { window.pull = setInterval(() => window.wire.send({ t: 'move', x, y }), 4) }, (x + 8) / (screenW - 1), (y + h / 2) / (screenH - 1))
-  // A long text is on its way too, and the app that gets it is slow.
-  const text = Array(12).fill(sentences.join(' ')).join(' ')
+  await pause(500)
+  hand('reach', app.pid)
+  // Then a long text is on its way, and the app that gets it is slow.
+  const text = Array(4).fill(sentences.join(' ')).join(' ')
   await safari.run(text => {
     document.getElementById('text').focus()
     document.execCommand('insertText', false, text)
   }, text)
   await until('the text comes', () => field.text.length > 40)
-  hand('stop', app.pid)
+  hand('reach', app.pid, 'click')
   const stopped = Date.now()
   await until('Safari is out', () => safari.run(() => document.getElementById('control').hidden))
   const [first, later] = [field.text.length, { length: field.text.length, at: stopped }]

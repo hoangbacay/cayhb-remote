@@ -891,6 +891,7 @@ final class ControlTests: XCTestCase {
         let comes = Message("session", on: true, round: 1, id: "d1", name: "iPhone")
         func remember() {
             setUp()
+            control.start(devices: [device("d2", "iPad")])
             phoneMakesAKey()
             receive(Message("pair-key", id: "q1", device: device("d1", "iPhone")))
             sent = []

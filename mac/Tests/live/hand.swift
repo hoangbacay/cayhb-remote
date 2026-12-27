@@ -159,7 +159,7 @@ case ("menu", let pid?, let title?):
 case ("press", let pid?, let title?):
     let app = AXUIElementCreateApplication(Int32(pid)!)
     press(wait(for: title) { elements(app, kAXWindowsAttribute).flatMap(all).first { texts($0).contains(title) } })
-case ("stop", let pid?, nil): // with the mouse, watching where the pointer is as a person does
+case ("reach", let pid?, let click): // Stop with the mouse, watching where the pointer is as a person does
     let button = wait(for: "Dừng") {
         elements(AXUIElementCreateApplication(Int32(pid)!), kAXWindowsAttribute).flatMap(all).first { texts($0).contains("Dừng") }
     }
@@ -172,7 +172,7 @@ case ("stop", let pid?, nil): // with the mouse, watching where the pointer is a
         let way = CGVector(dx: corner.x + size.width / 2 - place.x, dy: corner.y + size.height / 2 - place.y)
         let far = hypot(way.dx, way.dy)
         if far < 4 {
-            for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+            for kind in click == nil ? [] : [CGEventType.leftMouseDown, .leftMouseUp] {
                 let event = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: place, mouseButton: .left)
                 event?.flags = .maskControl // as if the other side held that key
                 event?.post(tap: .cghidEventTap)

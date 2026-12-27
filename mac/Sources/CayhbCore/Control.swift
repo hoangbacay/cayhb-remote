@@ -282,10 +282,7 @@ public final class Control {
             }
         }
         guard let device = devices.first(where: { $0.id == id }) else { return nil }
-        let (new, questions) = read {
-            defer { welcome = nil }
-            return (welcome.map { $0.id == id && now() < $0.until } ?? false, self.questions)
-        }
+        let (new, questions) = read { (welcome.map { $0.id == id && now() < $0.until } ?? false, self.questions) }
         if new { return device.name }
         guard let proof = m.proof, let question = questions.first(where: proof.answers), signed(proof, device.key) else { return nil }
         read { self.questions.removeAll { $0 == question } }
