@@ -494,8 +494,8 @@ final class LiveTests: XCTestCase {
         mac.connect(show: { _ in }, stopped: {}, ownerPoints: { seen += 1 })
         mac.begin()
         pump(1)
-        for view in [text, pad] as [NSView] {
-            for t in ["move", "down", "move", "up"] {
+        for (view, steps) in [(text, ["move"]), (pad, ["move", "down", "move", "up"])] as [(NSView, [String])] {
+            for t in steps { // pressed over a text, AppKit would wait for the release and this test with it
                 for step in 0..<20 where t == "move" || step == 0 {
                     let place = point(in: view, 0.3 + Double(step) / 50, 0.5)
                     hands.act(Input(t: t, x: place.x, y: place.y))
