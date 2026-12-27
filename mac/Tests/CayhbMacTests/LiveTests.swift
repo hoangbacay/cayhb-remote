@@ -479,14 +479,15 @@ final class LiveTests: XCTestCase {
     }
 
     func testTheOwnersOwnClicksAreNotMistaken() {
-        let a = point(in: pad, 0.5, 0.5)
+        let a = point(in: pad, 0.25, 0.5) // the click before each test is in the middle and may come late
+        func notes() -> [Pad.Note] { pad.notes.filter { abs($0.x - a.x) < 0.01 } }
         let screen = CGDisplayBounds(CGMainDisplayID())
         for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
             CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: CGPoint(x: a.x * screen.width, y: a.y * screen.height), mouseButton: .left)?
                 .post(tap: .cghidEventTap)
         }
-        pump(2) { pad.notes.count == 2 }
-        XCTAssertEqual(pad.notes.map(\.injected), [false, false])
+        pump(2) { notes().count == 2 }
+        XCTAssertEqual(notes().map(\.injected), [false, false])
     }
 
     func testNoticesTheOwnersHand() {
