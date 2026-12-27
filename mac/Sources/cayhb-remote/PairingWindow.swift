@@ -69,7 +69,7 @@ final class PairingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             let timer = Timer(timeInterval: 1, target: self, selector: #selector(count), userInfo: nil, repeats: true)
             RunLoop.main.add(timer, forMode: .common)
             self.timer = timer
-        case .ask(_, let name, let wrong):
+        case .ask(let id, let name, let wrong):
             for view in [digits, remember, once] { view.isHidden = false }
             refuse.title = "Từ chối"
             heading.stringValue = "“\(name)” muốn điều khiển máy này"

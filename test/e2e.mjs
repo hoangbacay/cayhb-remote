@@ -518,6 +518,110 @@ story('ngừng tay thì từ đang gõ dở cũng sang Mac, bỏ dấu sau vẫn
   await mac.until('the word with its marks', () => mac.text === 'tiếng ')
 })
 
+// A key of the iPhone. In Telex it takes back some letters and writes others, one event for each.
+async function key(phone, key, text = key, takes = 0) {
+  const same = { key, code: '', windowsVirtualKeyCode: 0 }
+  await phone.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...same })
+  for (; takes > 0; takes--) await phone.page.evaluate(() => document.execCommand('delete'))
+  await phone.page.keyboard.insertText(text)
+  await phone.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...same })
+}
+
+story('Mac đang ở ô mật khẩu thì iPhone gõ vào ô mật khẩu, đúng từng phím', async (mac, phone) => {
+  mac.secrets = ['vieetj', 'từ kho', 'tôi2']
+  await remember(mac, phone)
+  const { page } = phone
+  const { keyboard } = page
+  const password = page.getByLabel('Gõ mật khẩu')
+  const focused = field => field.evaluate(e => e === document.activeElement)
+  assert.equal(await password.isVisible(), false)
+  await phone.field.focus()
+  for (const letter of 'tên') await keyboard.insertText(letter)
+
+  // The keyboard stays open, and what is unfinished was meant for the Mac.
+  mac.send({ t: 'secret', on: true })
+  await password.waitFor()
+  await mac.until('the word before', () => mac.text === 'tên')
+  assert.ok(await focused(password), 'the keyboard closes')
+  assert.equal(await password.getAttribute('type'), 'password')
+  assert.equal(await phone.field.isVisible(), false)
+  assert.equal(await phone.field.inputValue(), '')
+
+  // Telex goes on in a password field, but a password is made of the keys. Nobody waits for a word to end.
+  mac.field = []
+  for (const [letter, ...how] of [['v'], ['i'], ['e'], ['e', 'ê', 1], ['t'], ['j', 'ệt', 2]]) {
+    await key(phone, letter, ...how)
+    await mac.until(`the key ${letter}`, () => mac.text.endsWith(letter))
+  }
+  assert.equal(mac.text, 'vieetj')
+  assert.equal(await password.inputValue(), 'vieetj')
+  assert.equal(mac.inputs.some(i => i.t === 'erase'), false)
+  await password.evaluate(e => e.setSelectionRange(4, 4))
+  await key(phone, 'x')
+  await mac.until('a letter in the middle', () => mac.text === 'vieextj')
+  await keyboard.press('Backspace')
+  await mac.until('without it', () => mac.text === 'vieetj')
+  await phone.shot('18-mat-khau')
+  await keyboard.press('Enter')
+  await mac.until('Return', () => mac.lines.at(-1) === 'vieetj')
+  assert.equal(await password.inputValue(), '')
+
+  // The iPhone fills in a password that it knows. No key was pressed for that.
+  await key(phone, 'a')
+  await mac.until('a letter', () => mac.text === 'a')
+  await pause(600)
+  await password.evaluate(e => {
+    e.value = 'từ kho'
+    e.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await mac.until('the known password', () => mac.text === 'từ kho')
+  await phone.button('Xóa').tap()
+  await mac.until('Delete', () => mac.text === 'từ kh')
+  assert.ok(await focused(password), 'a key on the bar closes the keyboard')
+
+  // The connection was renewed: the Mac says it again, and nothing gets lost.
+  await key(phone, 'o')
+  mac.send({ t: 'secret', on: true })
+  await key(phone, '2')
+  await mac.until('both letters', () => mac.text === 'từ kho2')
+  assert.equal(await password.inputValue(), 'o2')
+
+  mac.send({ t: 'secret' })
+  await phone.field.waitFor()
+  assert.ok(await focused(phone.field), 'the keyboard closes')
+  assert.equal(await password.isVisible(), false)
+  assert.equal(await password.inputValue(), '')
+  mac.field = []
+  await keyboard.insertText('tô')
+  await pause(200)
+  assert.equal(mac.text, '', 'a word is not finished')
+
+  // Some apps on a Mac always say that they want a password.
+  mac.send({ t: 'secret', on: true })
+  await password.waitFor()
+  await mac.until('the word before', () => mac.text === 'tô')
+  await phone.button('Hiện chữ').tap()
+  await phone.field.waitFor()
+  assert.ok(await focused(phone.field), 'the keyboard closes')
+  assert.equal(await phone.button('Hiện chữ').isVisible(), false)
+  await keyboard.insertText('i')
+  await pause(200)
+  assert.equal(mac.text, 'tô')
+  await keyboard.insertText(' ')
+  await mac.until('the word', () => mac.text === 'tôi ')
+
+  // With the keyboard closed it stays closed. The next one begins with the usual field.
+  mac.send({ t: 'secret' })
+  await phone.field.blur()
+  mac.send({ t: 'secret', on: true })
+  await password.waitFor()
+  assert.equal(await focused(password), false)
+  await phone.button('Thoát').tap()
+  await comeBack(mac, phone)
+  await phone.field.waitFor()
+  assert.equal(await password.isVisible(), false)
+})
+
 story('cử chỉ trên hình', async (mac, phone) => {
   await remember(mac, phone)
   mac.kinds()
@@ -745,7 +849,7 @@ story('bố cục khi mở bàn phím và khi xoay ngang', async (mac, phone, an
       const r = e.getBoundingClientRect()
       return { name: e.getAttribute('aria-label') ?? e.textContent, x: r.x, y: r.y, right: r.right, bottom: r.bottom, wide: e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON' }
     }))
-    assert.equal(all.length, 17)
+    assert.equal(all.length, await phone.button('Hiện chữ').isVisible() ? 18 : 17)
     for (const k of all) {
       assert.ok(k.x >= 0 && k.right <= width + 0.5 && k.y >= 0 && k.bottom <= height + 0.5, `${name}: "${k.name}" is cut off ${JSON.stringify(k)}`)
       assert.ok(k.y >= glass.y + glass.h - 0.5 || k.x >= glass.x + glass.w - 0.5, `${name}: "${k.name}" lies on the picture`)
@@ -758,18 +862,16 @@ story('bố cục khi mở bàn phím và khi xoay ngang', async (mac, phone, an
   await phone.slide([100, 300], [240, 420])
   await fits(phone, '13-doc')
   assert.ok(await phone.page.locator('#hint').isVisible(), 'nobody learns what the fingers do')
-  await phone.page.setViewportSize({ width: 393, height: 390 }) // the keyboard takes the rest
-  await pause(200)
-  await fits(phone, '14-doc-ban-phim')
-  await phone.page.setViewportSize({ width: 734, height: 343 })
-  await pause(200)
-  await fits(phone, '15-ngang')
-  await phone.page.setViewportSize({ width: 734, height: 160 })
-  await pause(200)
-  await fits(phone, '16-ngang-ban-phim')
-  await phone.page.setViewportSize({ width: 320, height: 454 }) // the smallest iPhone
-  await pause(200)
-  await fits(phone, '17-man-hinh-nho')
+  for (const secret of [false, true]) {
+    mac.send({ t: 'secret', on: secret })
+    for (const [name, width, height] of [
+      ['14-doc-ban-phim', 393, 390], ['15-ngang', 734, 343], ['16-ngang-ban-phim', 734, 160], ['17-man-hinh-nho', 320, 454],
+    ]) {
+      await phone.page.setViewportSize({ width, height }) // the keyboard takes the rest
+      await pause(200)
+      await fits(phone, secret ? `${name}-mat-khau` : name)
+    }
+  }
 })
 
 // From here on with the mouse and the keyboard of a PC.
@@ -968,6 +1070,39 @@ onPC('ngừng tay thì từ đang gõ dở cũng sang Mac', async (mac, phone) =
   assert.equal(mac.inputs.some(i => i.t === 'erase'), false)
 })
 
+onPC('Mac đang ở ô mật khẩu thì chữ trên PC bị che và sang ngay', async (mac, phone) => {
+  mac.secrets = ['matkhau']
+  await remember(mac, phone)
+  const { keyboard } = phone.page
+  const hidden = () => phone.field.evaluate(e => getComputedStyle(e).webkitTextSecurity)
+  assert.equal(await hidden(), 'none')
+  mac.send({ t: 'secret', on: true })
+  await phone.button('Hiện chữ').waitFor()
+  assert.equal(await hidden(), 'disc')
+  let typed = ''
+  for (const letter of 'matkhau') {
+    await keyboard.type(letter)
+    await mac.until(letter, () => mac.text === typed + letter)
+    typed += letter
+  }
+  await phone.shot('25-pc-mat-khau')
+  await keyboard.press('Enter')
+  await mac.until('Return', () => mac.lines.at(-1) === 'matkhau')
+  assert.equal(await phone.field.inputValue(), '')
+
+  await phone.button('Hiện chữ').click()
+  assert.equal(await hidden(), 'none')
+  await keyboard.type('ab')
+  await pause(200)
+  assert.equal(mac.text, '', 'the click took the keyboard away, or a word is not finished')
+  await keyboard.type(' ')
+  await mac.until('the word', () => mac.text === 'ab ')
+  mac.send({ t: 'secret' })
+  mac.send({ t: 'secret', on: true })
+  await phone.button('Hiện chữ').waitFor()
+  assert.equal(await hidden(), 'disc')
+})
+
 // Types as a person does with Unikey or OpenKey: the letter comes from the keyboard, then the program
 // takes it back and writes the one with marks. How it does that differs.
 const remedies = {
@@ -1034,7 +1169,8 @@ onPC('bộ gõ có sẵn của Windows đang soạn dở mà bấm phím khác',
 
 onPC('hình chiếm gần hết cửa sổ, cửa sổ hẹp vẫn đủ phím', async (mac, phone) => {
   await remember(mac, phone)
-  for (const [name, width, height] of [['21-pc', 1280, 720], ['22-pc-lon', 1920, 1080], ['23-pc-hep', 700, 520]]) {
+  for (const [name, width, height] of [['21-pc', 1280, 720], ['22-pc-lon', 1920, 1080], ['23-pc-hep', 700, 520], ['24-pc-hep-mat-khau', 700, 520]]) {
+    if (name.endsWith('mat-khau')) mac.send({ t: 'secret', on: true })
     await phone.page.setViewportSize({ width, height })
     await pause(200)
     const { glass, picture } = await phone.pointer()
@@ -1044,7 +1180,7 @@ onPC('hình chiếm gần hết cửa sổ, cửa sổ hẹp vẫn đủ phím',
       const r = e.getBoundingClientRect()
       return { name: e.getAttribute('aria-label') ?? e.textContent, x: r.x, y: r.y, right: r.right, bottom: r.bottom, wide: e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON' }
     }))
-    assert.equal(parts.length, 18)
+    assert.equal(parts.length, name.endsWith('mat-khau') ? 19 : 18)
     for (const p of parts) {
       assert.ok(p.x >= 0 && p.right <= width && p.y >= glass.y + glass.h - 0.5 && p.bottom <= height && !p.wide, `${name}: "${p.name}" does not fit ${JSON.stringify(p)}`)
       assert.ok(p.right - p.x >= 24 && p.bottom - p.y >= 24, `${name}: "${p.name}" is too small`)

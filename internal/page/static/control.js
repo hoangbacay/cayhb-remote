@@ -3,6 +3,7 @@ import { desk } from './desk.js'
 import { DESK } from './device.js'
 import { COMMAND, KEYS, keyFor } from './keys.js'
 import { Line } from './line.js'
+import { keepKeys } from './password.js'
 import { Shape } from './shape.js'
 import { Trackpad } from './touch.js'
 import { Typist } from './typing.js'
@@ -24,7 +25,9 @@ export function control(token, over) {
   const pointer = $('pointer')
   const shape = new Shape(pointer)
   const hint = $('hint')
-  const field = $('text')
+  const text = $('text')
+  const password = $('password')
+  const reveal = $('reveal')
   const flagKeys = view.querySelectorAll('[data-flag]')
 
   const listeners = new AbortController()
@@ -41,6 +44,8 @@ export function control(token, over) {
   })
   let screen = { w: 16, h: 10 } // until the Mac says it
   let flags = 0 // Command and the like, held for one key
+  let field = text // the one that shows
+  let secret = false // the Mac wants a password
   let works = false
   let away = 0
   let repeating
@@ -60,6 +65,8 @@ export function control(token, over) {
         draw()
       } else if (m.t === 'cursor') {
         shape.show(m)
+      } else if (m.t === 'secret' && Boolean(m.on) !== secret) {
+        hide(Boolean(m.on))
       }
     },
     works(yes) {
@@ -80,29 +87,64 @@ export function control(token, over) {
     field.value = ''
   }
 
-  on(field, 'input', () => {
-    clearTimeout(resting)
-    resting = setTimeout(() => typist.flush(field.value), PAUSE)
-    const key = flags && keyFor(field.value)
-    if (key) {
-      field.value = ''
-      press(key.k, key.f | takeFlags())
-    } else {
-      takeFlags()
-      typist.input(field.value)
-    }
-  })
-  on(field, 'blur', () => typist.flush(field.value))
-  on(field, 'paste', e => {
-    e.preventDefault() // the browser would glue the lines together
-    const text = e.clipboardData.getData('text/plain').replace(/\s*[\r\n]+\s*/g, ' ')
-    field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end')
-    typist.input(field.value)
-  })
+  // A password goes out letter by letter, because nobody sees what is still missing.
+  function follow() {
+    if (secret) typist.flush(field.value)
+    else typist.input(field.value)
+  }
+
+  // The phone changes to a field for passwords, whose keyboard learns nothing. On a PC the field stays
+  // the same for Unikey, and only its letters are hidden.
+  function hide(yes) {
+    finish()
+    secret = yes
+    reveal.hidden = !yes
+    text.classList.toggle('secret', yes)
+    if (DESK) return
+    const [next, last] = yes ? [password, text] : [text, password]
+    next.hidden = false
+    if (document.activeElement === last) next.focus() // before the last one goes, or the keyboard would close
+    last.hidden = true
+    field = next
+  }
+
+  keepKeys(on, password)
+  for (const one of [text, password]) {
+    on(one, 'input', () => {
+      clearTimeout(resting)
+      resting = setTimeout(() => typist.flush(field.value), PAUSE)
+      const key = flags && keyFor(field.value)
+      if (key) {
+        field.value = ''
+        press(key.k, key.f | takeFlags())
+      } else {
+        takeFlags()
+        follow()
+      }
+    })
+    on(one, 'blur', () => typist.flush(field.value))
+    on(one, 'paste', e => {
+      e.preventDefault() // the browser would glue the lines together
+      const pasted = e.clipboardData.getData('text/plain').replace(/\s*[\r\n]+\s*/g, ' ')
+      field.setRangeText(pasted, field.selectionStart, field.selectionEnd, 'end')
+      follow()
+    })
+  }
   on($('typing'), 'submit', e => {
     e.preventDefault()
     press(KEYS.return, takeFlags())
   })
+  on(password, 'keydown', e => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    press(KEYS.return, takeFlags())
+  })
+  // For an app on the Mac that always says it wants a password.
+  on(reveal, 'touchstart', e => {
+    e.preventDefault() // keeps the phone's keyboard open
+    hide(false)
+  })
+  on(reveal, 'click', () => hide(false))
 
   // Keys
 
@@ -241,11 +283,12 @@ export function control(token, over) {
     if (document.fullscreenElement) document.exitFullscreen()
     field.value = ''
     field.blur()
+    hide(false)
     view.hidden = true
     over(reason)
   }
 
-  if (DESK) desk({ on, glass, field, pad, press, draw, works: () => works, takeFlags })
+  if (DESK) desk({ on, glass, field: text, pad, press, draw, works: () => works, takeFlags })
   $('state').textContent = 'Đang nối tới MacBook…'
   view.hidden = false
   layout()

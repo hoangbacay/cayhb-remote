@@ -143,6 +143,9 @@ test('con trỏ trong Safari có đúng hình của Mac', async () => {
     })
   }
   const [arrow, beam] = [await look(patch), await look(text)]
+  console.log('MEASURE', hand('pointer').trim(), JSON.stringify([text, patch, (await field.ask('where')).active, hand('front').trim()]), arrow?.slice(0, 90), beam?.slice(0, 90))
+  console.log('MEASURE', arrow?.length, beam?.length, (await look(text))?.length, (await look([text[0] + 5, text[1] + 5]))?.length)
+  shot('con-tro-chu')
   assert.ok(arrow && beam, 'no picture of the pointer')
   assert.notEqual(arrow, beam, 'it looks the same over text')
   shot('con-tro')
