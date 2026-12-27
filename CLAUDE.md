@@ -15,23 +15,23 @@ Chủ dự án chốt ngày 24/12/2026. Phần in đậm là yêu cầu của ch
 7. **Nhập chữ phải chuẩn**, nhất là tiếng Việt có dấu.
 8. **Tốc độ tốt** trên Wi-Fi và 4G/5G, chạy nhẹ trên Mac Intel đời cũ.
 
-Ngày 25/12/2026 chủ dự án duyệt làm thêm phần cho PC, theo cùng các yêu cầu trên.
+Ngày 25/12/2026 chủ dự án duyệt làm thêm phần cho PC, theo cùng các yêu cầu trên. Ngày 26/12/2026 chủ dự án duyệt làm [sáu cải tiến](docs/superpowers/specs/2026-12-26-six-improvements-design.md): mật khẩu của Mac khi thêm hay xóa thiết bị, ô mật khẩu trên iPhone, tới 60 hình/giây, cuộn có đà, gửi cả từ đang gõ dở, con trỏ đổi hình.
 
-## Đã kiểm chứng ngày 25/12/2026
+## Đã kiểm chứng tới ngày 27/12/2026
 
 Bản thử chạy trên máy ảo Linux, trên Mac ảo của GitHub (Intel và chip Apple, macOS 15) và trên iPhone giả lập (iOS 18). Phần cho PC chạy trên Chromium và Safari. **Chưa có gì được thử trên MacBook, iPhone hay PC thật.** Phần lớn bài thử chạy lại trên GitHub mỗi lần đẩy mã. Chỗ ghi "chạy riêng" thì không.
 
 | Yêu cầu | Đã thử | Kết quả |
 | --- | --- | --- |
 | 1. Không có mã độc | Đọc hết 16 tệp của hai nhánh cũ. Khóa phiên bản và mã băm của mọi thư viện Go. Quét lỗ hổng đã biết | Không thấy mã lạ. Không có lỗ hổng nào đã biết |
-| 2. Không cho phép thì không vào được, bấm Dừng là dừng | Trọn luồng với ứng dụng thật trên Mac ảo. Chạy riêng: 32 tình huống trên Chromium, 13 cho PC, dữ liệu ngẫu nhiên vào mọi chỗ người lạ chạm tới được, cố ý làm hỏng 70 chỗ trong phần mạng, 28 chỗ trong trang, 107 chỗ trong lõi ứng dụng Mac, 55 chỗ mới của phần PC | Người lạ không vào được. Bài thử bắt được mọi chỗ hỏng. Sau khi bấm Dừng không còn chữ nào chạy thêm |
-| 3. Không lộ dữ liệu | Phần mạng chạy trong hộp cát trên Mac ảo rồi thử đọc tệp khác, chạy chương trình khác, chụp màn hình, gọi ra ngoài. Đặt chương trình lạ vào chỗ của phần mạng, sửa cả tờ khai, tráo cả bộ tệp lúc ứng dụng đang mở. Đọc lại mọi dòng nhật ký | Hệ thống chặn hết. Ứng dụng không chạy chương trình lạ. Nhật ký không có màn hình, chữ gõ, mã hay khóa |
+| 2. Không cho phép thì không vào được, bấm Dừng là dừng | Trọn luồng với ứng dụng thật trên Mac ảo. Mật khẩu của Mac: hủy thì không đổi gì, đúng thì thiết bị mới vào, chương trình khác của cùng tài khoản không ghi, xóa hay tráo được danh sách. Chạy riêng: 38 tình huống trên Chromium, 15 cho PC, dữ liệu ngẫu nhiên vào mọi chỗ người lạ chạm tới được, cố ý làm hỏng 70 chỗ trong phần mạng, 28 chỗ trong trang, 107 chỗ trong lõi ứng dụng Mac, 55 chỗ mới của phần PC, 100 chỗ mới của sáu cải tiến | Người lạ không vào được. Bài thử bắt được mọi chỗ hỏng, trừ 3 chỗ mà một lớp khác đã chặn trước. Sau khi bấm Dừng không còn chữ nào chạy thêm |
+| 3. Không lộ dữ liệu | Phần mạng chạy trong hộp cát trên Mac ảo rồi thử đọc và ghi tệp, chạy chương trình khác, chụp màn hình, gọi ra ngoài. Đặt chương trình lạ vào chỗ của phần mạng, sửa cả tờ khai, tráo cả bộ tệp lúc ứng dụng đang mở. Đọc lại mọi dòng nhật ký | Hệ thống chặn hết. Ứng dụng không chạy chương trình lạ. Nhật ký không có màn hình, chữ gõ, mã hay khóa |
 | 4. Dữ liệu máy không lên GitHub | Quét từng lần lưu trước khi đẩy | Các tệp trên nhánh này không có dữ liệu máy |
 | 5. iPhone chỉ cần trình duyệt | Safari trên iPhone giả lập, không cài gì: xin vào, xem màn hình, rê và chạm, chụm để phóng to, xoay ngang, rời trang rồi quay lại | Làm được hết, không phải cài gì |
 | PC cũng chỉ cần trình duyệt | Chromium: trỏ, nhấp, nhấp phải, kéo ra ngoài hình, cuộn, phím tắt, toàn màn hình, cửa sổ từ 700 tới 1.920 điểm ảnh. Safari trên Mac ảo: chuột và bàn phím đi hết đường tới ô nhập thật | Làm được hết. Firefox và Edge chưa thử |
 | 6. Nhớ thiết bị | Safari trên iPhone giả lập: tạo khóa Face ID, tắt hẳn Safari, mở lại rồi quét mặt. PC: khóa giả đúng loại của Windows Hello. Chromium: thu hồi từng thiết bị, cookie cũ hay khóa sai không vào được | Vào lại chỉ bằng một lần quét mặt. Thiết bị đã thu hồi phải được duyệt lại từ đầu |
-| 7. Nhập chữ chuẩn | Trên Mac ảo: 30 câu, 1.446 ký tự vào ô nhập và TextEdit, 10 câu đầu gõ 9 lượt vào trang web trong Safari và trong Chrome, một mật khẩu vào ô mật khẩu của ứng dụng, của Safari và của Chrome. Có cả lúc ngừng tay giữa mật khẩu, lúc OpenKey hay Telex của macOS đang bật, lúc sửa chữ và lúc ô có gợi ý. Trên iPhone giả lập: gõ Telex bằng bàn phím của nó. Trên PC: bốn cách sửa chữ của Unikey và OpenKey, làm giả trên Chromium, và chữ sang từng nửa từ vì ngừng tay | Chữ có dấu đúng hết. Chữ không dấu có thể bị macOS tự thêm dấu, giống khi gõ bằng bàn phím của Mac |
-| 8. Tốc độ | Safari trên Mac ảo không có card đồ họa | 26 đến 31 hình/giây. Trễ từ màn hình Mac tới Safari khoảng 50 ms trên chip Apple, 115 ms trên máy Intel |
+| 7. Nhập chữ chuẩn | Trên Mac ảo: 30 câu, 1.446 ký tự vào ô nhập và TextEdit, 10 câu đầu gõ 9 lượt vào trang web trong Safari và trong Chrome, một mật khẩu vào ô mật khẩu của ứng dụng, của Safari và của Chrome. Có cả lúc ngừng tay giữa mật khẩu, lúc OpenKey hay Telex của macOS đang bật, lúc sửa chữ và lúc ô có gợi ý. Mac ở ô mật khẩu thì trang cũng đổi sang ô mật khẩu. Trên iPhone giả lập: gõ Telex bằng bàn phím của nó. Trên PC: bốn cách sửa chữ của Unikey và OpenKey, làm giả trên Chromium, và chữ sang từng nửa từ vì ngừng tay | Chữ có dấu đúng hết. Chữ không dấu có thể bị macOS tự thêm dấu, giống khi gõ bằng bàn phím của Mac |
+| 8. Tốc độ | Safari trên Mac ảo không có card đồ họa | Mac ảo Intel: 26 đến 31 hình/giây, máy này không kham nổi 60 nên ứng dụng tự về 30. Mac ảo chip Apple: lên 51 đến 57 hình/giây sau 2 giây. Trễ từ màn hình Mac tới Safari khoảng 50 ms trên chip Apple, thường 75 đến 145 ms trên máy Intel, có lúc hơn 300 ms |
 
 - **Chạy riêng, phần mạng:** 7% một lõi 2,1 GHz khi truyền hình động 8 Mbps, 23 MB bộ nhớ, 0% khi không có ai. Nối lại 16 lần khi đang truyền hình thì bộ nhớ và số cổng không tăng.
 - **Chạy riêng, phiên bỏ quên:** 10 phút thật không ai chạm iPhone thì phiên tự hết sau 600,2 giây.

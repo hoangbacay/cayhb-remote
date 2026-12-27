@@ -31,13 +31,13 @@ Chọn cách thứ ba.
 
 ## 2. Ô mật khẩu trên iPhone
 
-Mac đang ở ô mật khẩu thì trang được báo, và ô gõ chữ che chữ lại. Trên iPhone đó là ô mật khẩu thật, nên bàn phím của hãng khác không được đọc. Mỗi ký tự sang Mac ngay. Trên PC ô chỉ che chữ, không phải ô mật khẩu thật, để trình duyệt không mời lưu mật khẩu của Mac.
+Mac đang ở ô mật khẩu thì trang được báo, và ô gõ chữ che chữ lại. Trên iPhone đó là ô mật khẩu thật, nên bàn phím của hãng khác không được đọc. Mỗi ký tự sang Mac ngay, đúng như phím đã bấm: bàn phím Telex của iPhone ghép dấu cả trong ô mật khẩu. Trên PC ô chỉ che chữ, không phải ô mật khẩu thật, để trình duyệt không mời lưu mật khẩu của Mac.
 
 Có ứng dụng giữ chế độ mật khẩu mãi không trả, như Terminal khi bật nhập an toàn. Vì vậy có nút "Hiện chữ" để quay lại gõ bình thường cho tới lần đổi kế tiếp.
 
 ## 3. Tới 60 hình/giây
 
-Đang cố định 30. Cách làm: bắt đầu ở 30, chuyển lên 60 khi màn hình đang động và cả bộ nén lẫn mạng đều còn dư sức, trở về 30 khi không theo kịp. Mỗi lần phải lùi thì chờ lâu gấp đôi rồi mới thử lại, từ 5 giây tới 5 phút. Máy nóng thì ở 30.
+Đang cố định 30. Cách làm: bắt đầu ở 30, chuyển lên 60 khi màn hình đang động và cả bộ nén lẫn mạng đều còn dư sức, trở về 30 khi không theo kịp. Mỗi lần phải lùi thì chờ lâu gấp đôi rồi mới thử lại, từ 5 giây tới 2 phút. Lên 60 mà không được thêm hình thì cũng lùi. Máy nóng thì ở 30.
 
 Cố định 60 thì đơn giản hơn nhưng máy yếu lại kém hơn: trên Mac Intel ảo vẫn 28 hình/giây và có lúc đứng 266 phần nghìn giây thay vì 133. Đổi nhịp lúc đang chụp mất khoảng 25 phần nghìn giây và không hụt hình nào.
 

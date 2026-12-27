@@ -10,7 +10,7 @@ Thiết kế và kế hoạch không nói tới những điều này, hoặc nó
 | Không xóa được thiết bị đã nhớ trong lúc có phiên, phải Dừng trước | Lúc đó có thể chính người ở xa đang bấm | Thêm một lần bấm |
 | Phần mạng hỏng thì truy cập tắt, không tự chạy lại. Menu báo và chủ máy mở lại ứng dụng | Không để máy tự mở cửa lại khi chủ máy không biết | Đang ở xa thì phải chờ về nhà |
 | Đóng hay tải lại trang là hết phiên ngay. Chuyển sang ứng dụng khác thì giữ phiên 60 giây | Đóng trang là ý muốn thoát | Lỡ tay thì phải quét Face ID lại |
-| Chữ đang gõ dở chỉ sang Mac khi xong từ: sau dấu cách, Enter hoặc khi chạm chỗ khác | Gửi từng chữ cái thì phải xóa đi viết lại liên tục, đó là chỗ dễ sai dấu | Từ cuối hiện trên Mac chậm hơn |
+| Chữ đang gõ dở chỉ sang Mac khi xong từ: sau dấu cách, Enter, khi chạm chỗ khác hoặc ngừng tay 1 giây | Gửi từng chữ cái thì phải xóa đi viết lại liên tục, đó là chỗ dễ sai dấu | Từ cuối hiện trên Mac chậm hơn |
 | Dán nhiều dòng thì thành một dòng | Dấu xuống dòng có thể gửi mất tin nhắn, dấu tab nhảy sang ô khác | Dán đoạn nhiều dòng phải xuống dòng lại |
 | Tắt tự sửa lỗi, tự viết hoa và kiểm tra chính tả trong ô gõ | Gõ gì thì sang đúng cái đó | Không có chữ hoa tự động |
 | Mỗi phím mang trọn từ kèm dấu cách sau nó, nhiều nhất 20 mã, không gõ từng ký tự | Gõ từng ký tự thì macOS tự sửa, như "hom nay" thành "Hom nay". Cắt giữa chừng thì Safari trên Mac đảo thứ tự chữ | Ứng dụng nào chỉ nhận ký tự đầu của mỗi phím sẽ thiếu chữ |
@@ -43,7 +43,7 @@ Những điều đã có trong [thiết kế cho PC](../specs/2026-12-25-pc-brow
 
 | Quyết định | Vì sao | Nếu sai thì mất gì |
 | --- | --- | --- |
-| Nhốt phần mạng trong hộp cát: chỉ đọc ghi thư mục của nó, chỉ dùng cổng 8787 và UDP | Nếu phần mạng bị chiếm, nó không được thừa hưởng quyền xem màn hình và gõ phím của ứng dụng | Apple ghi công cụ này là lỗi thời, sau này có thể phải đổi cách |
+| Nhốt phần mạng trong hộp cát: chỉ đọc chính nó, không ghi tệp nào, chỉ dùng cổng 8787 và UDP | Nếu phần mạng bị chiếm, nó không được thừa hưởng quyền xem màn hình và gõ phím của ứng dụng | Apple ghi công cụ này là lỗi thời, sau này có thể phải đổi cách |
 | Ứng dụng chỉ chạy đúng phần mạng dựng kèm nó, nhận ra bằng mã băm ghi lúc ký | macOS gắn quyền xem màn hình và gõ phím với chương trình chính, không với tệp nằm cạnh. Bản trước chạy cả chương trình lạ đặt vào chỗ đó, và chương trình ấy nhận được hình với chữ gõ | Sửa tay một tệp trong ứng dụng thì nó không chạy nữa, phải dựng lại |
 | Phần mạng từ chối chạy nếu cổng của nó mở ra ngoài máy | Không ai vô tình mở nó ra mạng được | Không có |
 | Phần mạng không nghe cổng 5353, tức tên máy trong mạng nội bộ | Cổng này nhận gói tin của mọi máy cùng Wi-Fi, mà bản này không cần | Nếu tường lửa của Mac chặn hết gói tin đến thì hai máy khó nối thẳng. Xem lại khi làm Tailscale |
@@ -51,7 +51,18 @@ Những điều đã có trong [thiết kế cho PC](../specs/2026-12-25-pc-brow
 | Ứng dụng Mac ngừng đọc ống dẫn thì phần mạng tự tắt | Thà dừng còn hơn chạy khi không ai canh | Phải bật lại |
 | Chưa giới hạn số kết nối của người lạ | Bản này chỉ mở được ngay trên máy Mac | Bây giờ thì không có. Khi ra Internet phải làm cùng lúc |
 | Không đối chiếu bộ đếm trong chữ ký Face ID | Khóa của Apple luôn báo số 0, và chỉ đồng bộ giữa các máy của cùng một người | Khóa bị sao chép thì không nhận ra được. Vẫn còn cookie giữ cửa |
-| Người đang điều khiển sửa được danh sách thiết bị bằng Terminal | Điều khiển máy nghĩa là làm được mọi việc như chủ máy | Lỡ cho người khác vào một lần thì họ có thể tự giữ quyền vào. Chỉ duyệt máy mình cầm trên tay |
+| Người đang điều khiển không tự thêm được thiết bị nếu không biết mật khẩu của Mac | Danh sách nằm ở chỗ chỉ quản trị viên ghi được | Họ vẫn làm được mọi việc khác như chủ máy. Chỉ duyệt máy mình cầm trên tay |
+
+## Sáu cải tiến
+
+Những điều đã có trong [thiết kế](../specs/2026-12-26-six-improvements-design.md) không nhắc lại ở đây.
+
+| Quyết định | Vì sao | Nếu sai thì mất gì |
+| --- | --- | --- |
+| Gõ sai 6 số thì trong cùng câu hỏi đó không phải nhập lại mật khẩu | Mật khẩu vừa nhập là cho đúng thiết bị đó | Không có |
+| Ô mật khẩu trên iPhone gửi phím đã bấm, bỏ phần ghép dấu của bàn phím | Bàn phím Telex của iPhone giả lập biến "vieetj" thành "việt" ngay trong ô mật khẩu | Chữ có dấu chọn bằng cách giữ phím có thể thành chữ gốc |
+| Đang ở 60 mà hai giây liền chỉ được 15 đến 39 hình thì về 30 | Mac Intel ảo được 19 đến 26 hình mỗi giây mà bộ nén không báo trễ, còn ở 30 thì được 28 | Xem phim 24 đến 30 hình/giây thì Mac khỏe cũng ở 30 |
+| Chờ lâu nhất 2 phút rồi thử lại 60, không phải 5 phút | Xem phim xong thì không phải đợi lâu mới mượt lại | Mac yếu kém mượt khoảng 2 giây mỗi 2 phút |
 
 ## Bên trong
 
@@ -88,6 +99,5 @@ Những điều đã có trong [thiết kế cho PC](../specs/2026-12-25-pc-brow
 
 - Ứng dụng bị tắt ngang giữa phiên thì Mac còn ở bố cục phím Latinh, chủ máy phải tự đổi lại bộ gõ.
 - iPhone mất khóa Face ID nhưng còn cookie thì trang chỉ mời quét mặt. Phải xóa thiết bị đó trên Mac rồi thêm lại.
-- Không lưu được thiết bị mới, như khi đầy ổ đĩa, thì trang nói là đã hết giờ chờ, không nói đúng lý do.
 - Mạng đứt đúng lúc iPhone vừa gửi mã 10 số thì mã đó coi như đã dùng, phải lấy mã mới.
 - Phiên này nối ngay sau phiên kia thì dải đỏ có thể giữ bề rộng cũ, tên thiết bị dài bị cắt bớt.
