@@ -546,6 +546,8 @@ final class ControlTests: XCTestCase {
             ("too late", { self.phoneMakesAKey(); self.time += 200 }, Message("pair-key", id: "q1", device: phone)),
             ("given up", { self.phoneMakesAKey(); self.receive(Message("pair-done", id: "q1")) }, Message("pair-key", id: "q1", device: phone)),
             ("stopped", { self.phoneMakesAKey(); self.control.stop() }, Message("pair-key", id: "q1", device: phone)),
+            ("on again", { self.phoneMakesAKey(); self.control.stop(); self.control.turnOn() }, Message("pair-key", id: "q1", device: phone)),
+            ("only once", { self.phoneAsks(); self.control.answer(digits: "123456", keep: false); self.password() }, Message("pair-key", id: "q1", device: phone)),
             ("known", { self.control.start(devices: [phone]); self.phoneMakesAKey() }, Message("pair-key", id: "q1", device: phone)),
             ("full", { self.control.start(devices: (0..<20).map { device("x\($0)", "x") }); self.phoneMakesAKey() }, Message("pair-key", id: "q1", device: phone)),
         ]
@@ -558,6 +560,24 @@ final class ControlTests: XCTestCase {
             XCTAssertEqual(sent, [Message("pair-kept", id: message.id)], why)
             XCTAssertEqual(vault.open, 0, why)
         }
+    }
+
+    func testOnePasswordRemembersOneDevice() {
+        phoneMakesAKey()
+        receive(Message("pair-key", id: "q1", device: device("d1", "iPhone")))
+        sent = []
+        receive(Message("pair-key", id: "q1", device: device("d2", "iPhone")))
+        XCTAssertEqual(vault.kept, [[device("d1", "iPhone")]])
+        XCTAssertEqual(sent, [Message("pair-kept", id: "q1")])
+        XCTAssertEqual(vault.open, 0)
+    }
+
+    func testRefusingWhileMacOSAsks() {
+        phoneAsks()
+        control.answer(digits: "123456", keep: true)
+        control.refuse()
+        XCTAssertEqual(sent, [Message("pair-answer", id: "q1")])
+        XCTAssertEqual(control.pairing, .none)
     }
 
     func testTheListCannotBeWritten() {

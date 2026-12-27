@@ -70,7 +70,9 @@ final class Phone: XCTestCase {
             case _ where character.isUppercase:
                 key("shift", "Shift").tap()
                 keyboard.keys[String(character)].tap()
-            case _ where character.isLetter: keyboard.keys[String(character)].tap()
+            case _ where character.isLetter:
+                if !keyboard.keys[String(character)].exists { key("more", "letters", "chữ cái").tap() } // after a digit
+                keyboard.keys[String(character)].tap()
             default:
                 if !keyboard.keys[String(character)].exists { key("more", "numbers", "số").tap() }
                 keyboard.keys[String(character)].tap()
@@ -80,6 +82,8 @@ final class Phone: XCTestCase {
 
     /// Starts anew on the phone and on the Mac.
     private func empty() {
+        mac("plain")
+        see(field)
         if !keyboard.exists { field.tap() }
         see(keyboard)
         mac("clear")

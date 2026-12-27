@@ -123,10 +123,19 @@ test('two fingers scroll and the page follows them', () => {
 })
 
 // Two fingers push the page up by 100, at this many CSS pixels a millisecond, and lift one after the other.
-function flick(speed, rest = 0) {
-  const hand = new Hand().down([100, 400], [200, 400])
-  for (let i = 1; i <= 10; i++) hand.wait(10 / speed).to([100, 400 - 10 * i], [200, 400 - 10 * i])
-  hand.wait(rest).up(1).wait(8).up(2)
+const flick = (speed, rest = 0) => push([10, 10, 10 / speed], [1, 0, rest])
+// Each part is a number of steps, with their length and the milliseconds that each takes.
+function push(...parts) {
+  let y = 400
+  const hand = new Hand().down([100, y], [200, y])
+  for (const [steps, length, ms] of parts) {
+    for (let i = 0; i < steps; i++) {
+      y -= length
+      hand.wait(ms)
+      if (length) hand.to([100, y], [200, y])
+    }
+  }
+  hand.up(1).wait(8).up(2)
   hand.sent.length = 0
   return hand
 }
@@ -152,6 +161,12 @@ test('a faster flick goes further', () => {
 test('fingers that stand still before they lift, or hardly move, do not flick', () => {
   assert.equal(flick(1, 150).watch(1000).kinds(), '')
   assert.equal(flick(0.05).watch(1000).kinds(), '')
+  assert.equal(push([100, 1, 16]).watch(1000).kinds(), '')
+})
+
+test('only the end of a movement tells how fast the fingers were', () => {
+  const [late, whole] = [push([100, 1, 16], [10, 10, 10]), flick(1)].map(hand => scrolled(hand.watch(5000)))
+  assert.ok(Math.abs(late / whole - 1) < 0.15, `${late} of ${whole}`)
 })
 
 test('a touch stops the page and does nothing else, but may move the pointer', () => {

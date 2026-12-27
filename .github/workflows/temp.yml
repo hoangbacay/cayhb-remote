@@ -1,4 +1,4 @@
-# TEMP: builds with Apple's tools as old as macOS 13 has them.
+# TEMP: one measurement.
 name: temp
 on:
   push:
@@ -6,22 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  old:
+  front:
     runs-on: macos-15-intel
-    timeout-minutes: 12
+    timeout-minutes: 15
+    env:
+      CAYHB_LIVE: 1
+      SHOTS: 1
     steps:
       - run: |
-          cd /Library/Developer/CommandLineTools/SDKs
-          mkdir "$RUNNER_TEMP/away" && sudo mv MacOSX15* "$RUNNER_TEMP/away/" && sudo ln -sfn MacOSX14.5.sdk MacOSX.sdk; ls -l; cd
-          sudo xcode-select -s /Library/Developer/CommandLineTools
-          curl -sSfo "$RUNNER_TEMP/swift.pkg" "https://download.swift.org/swift-5.9.2-release/xcode/swift-5.9.2-RELEASE/swift-5.9.2-RELEASE-osx.pkg"
-          pkgutil --expand-full "$RUNNER_TEMP/swift.pkg" "$RUNNER_TEMP/swift"
-          tools=$(dirname "$(find "$RUNNER_TEMP/swift" -path "*/usr/bin/swiftc" | head -1)")
-          git clone -q -b "$GITHUB_REF_NAME" https://github.com/hoangbacay/cayhb-remote ~/cayhb-remote
-          go=$(ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1)
-          cd ~/cayhb-remote
-          (time env -i HOME="$HOME" PATH="$tools:$go:/usr/bin:/bin:/usr/sbin:/sbin" mac/build.sh) > a.txt 2>&1 || echo "FAILED"
-          grep -E "error|warning:|Build|app$|real" a.txt | cut -c1-300 | tail -30
-          vtool -show-build build/cayhb-remote.app/Contents/MacOS/cayhb-remote | grep -E "minos|sdk"
-          open build/cayhb-remote.app; sleep 8
-          echo "PAGE $(curl -s -o /dev/null -w '%{http_code}' http://localhost:8787/)"
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - run: mac/build.sh 2>&1 | tail -3
+      - run: node measure/front.mjs

@@ -136,6 +136,7 @@ func (w world) enroll(name string) (p *passkeytest.Phone, k key, in <-chan entry
 	if reply.State != "enroll" {
 		w.Fatalf("want enroll, got %+v", reply)
 	}
+	w.Kept(w.mac.lastAsk(w.T), true) // without a key it means nothing
 	p = passkeytest.New(site)
 	answer := make(chan entry, 1)
 	go func() {
@@ -231,7 +232,11 @@ func TestAllowOnce(t *testing.T) {
 		if r.State != "allowed" || r.Token == "" {
 			w.Fatalf("after the owner allowed it: %+v", r)
 		}
-		w.session(r.Token)
+		s := w.session(r.Token)
+		w.must(w.Devices(nil))
+		if s.Context().Err() != nil {
+			w.Fatal("a change of the list ended it, though it never was on the list")
+		}
 		if !w.mac.controlled() || w.mac.name != "iPhone" || w.mac.device != "" || w.mac.round != 1 {
 			w.Fatalf("the Mac was not told: %+v", w.mac)
 		}
@@ -746,7 +751,11 @@ func TestNobodyComesInBeforeTheMacRemembersIt(t *testing.T) {
 
 func TestTheMacDoesNotRememberIt(t *testing.T) {
 	for name, answer := range map[string]func(w world, k key){
-		"refused":     func(w world, k key) { w.Kept(k.id, false) },
+		"refused": func(w world, k key) { w.Kept(k.id, false) },
+		"in list, but refused": func(w world, k key) {
+			w.must(w.Devices([]device.Device{k.device}))
+			w.Kept(k.id, false)
+		},
 		"not in list": func(w world, k key) { w.Kept(k.id, true) },
 		"no answer":   func(w world, k key) { time.Sleep(30 * time.Second) },
 		"stop":        func(w world, k key) { w.Access(false, 0); w.Access(true, 2); w.Kept(k.id, true) },

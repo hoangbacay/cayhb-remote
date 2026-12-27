@@ -52,6 +52,7 @@ after(async () => {
 })
 
 const PC = 'Desktop Chrome'
+const AT_ONCE = 700 // ms, less than what an unfinished word waits
 
 // Phone is one browser with its own cookies and its own Face ID. With the name PC it is one on Windows.
 class Phone {
@@ -551,7 +552,7 @@ story('Mac đang ở ô mật khẩu thì iPhone gõ vào ô mật khẩu, đún
   mac.field = []
   for (const [letter, ...how] of [['v'], ['i'], ['e'], ['e', 'ê', 1], ['t'], ['j', 'ệt', 2]]) {
     await key(phone, letter, ...how)
-    await mac.until(`the key ${letter}`, () => mac.text.endsWith(letter))
+    await mac.until(`the key ${letter}`, () => mac.text.endsWith(letter), AT_ONCE)
   }
   assert.equal(mac.text, 'vieetj')
   assert.equal(await password.inputValue(), 'vieetj')
@@ -728,6 +729,10 @@ const pointerLooks = async (mac, phone) => {
   await until('a picture again', { count: 1, x: 4, y: 9, w: 9, h: 18, color: '0,255,0,255' })
   mac.send({ t: 'cursor' })
   await until('an arrow when there is none', arrow)
+  mac.send(red)
+  mac.send({ t: 'cursor' })
+  await pause(300)
+  await until('an arrow although the picture before it takes longer', arrow)
 }
 story('con trỏ đổi hình theo Mac', pointerLooks)
 onPC('con trỏ đổi hình theo Mac', pointerLooks)
@@ -1082,7 +1087,7 @@ onPC('Mac đang ở ô mật khẩu thì chữ trên PC bị che và sang ngay',
   let typed = ''
   for (const letter of 'matkhau') {
     await keyboard.type(letter)
-    await mac.until(letter, () => mac.text === typed + letter)
+    await mac.until(letter, () => mac.text === typed + letter, AT_ONCE)
     typed += letter
   }
   await phone.shot('25-pc-mat-khau')
