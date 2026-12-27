@@ -1,0 +1,21 @@
+# TEMP: what do browsers tell about a suggestion, and whose pointer is it?
+name: temp
+on:
+  push:
+    paths: [.github/workflows/temp.yml]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    env:
+      CAYHB_LIVE: 1
+    steps:
+      - run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - run: swift build --package-path mac --build-tests 2>&1 | grep -E "error|Compiling|Build" | tail -8
+      - run: swift test --package-path mac --skip-build --filter 'LiveTests/testMeasureErasing' 2>&1 | grep -E "MEASURE|error|Executed"
