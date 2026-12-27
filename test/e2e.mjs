@@ -617,7 +617,7 @@ story('Mac đang ở ô mật khẩu thì iPhone gõ vào ô mật khẩu, đún
   await password.waitFor()
   assert.equal(await focused(password), false)
   await phone.button('Thoát').tap()
-  await comeBack(mac, phone)
+  await phone.button('Vào bằng Face ID').tap()
   await phone.field.waitFor()
   assert.equal(await password.isVisible(), false)
 })

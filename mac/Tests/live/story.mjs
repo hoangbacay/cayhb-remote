@@ -132,6 +132,21 @@ test('gõ tiếng Việt từ Safari vào ô nhập trên Mac', async () => {
   shot('go-chu')
 })
 
+test('Mac đang ở ô mật khẩu thì Safari che chữ và gửi ngay từng chữ', async () => {
+  const hidden = () => safari.run(() => !document.getElementById('reveal').hidden)
+  assert.equal(await hidden(), false)
+  await field.ask('password')
+  await until('Safari hides the letters', hidden)
+  await safari.run(() => {
+    document.getElementById('text').focus()
+    document.execCommand('insertText', false, 'matkhau')
+  })
+  await until('the password', () => field.text === 'matkhau')
+  await field.ask('text')
+  await until('Safari shows the letters', async () => !await hidden())
+  assert.equal(await safari.run(() => document.getElementById('text').value), '')
+})
+
 test('con trỏ trong Safari có đúng hình của Mac', async () => {
   const { field: text, patches: [patch], screen: [w, h] } = await field.ask('where')
   const look = async ([x, y]) => {

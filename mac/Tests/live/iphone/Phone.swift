@@ -7,6 +7,7 @@ final class Phone: XCTestCase {
     private var page: XCUIElement { safari.webViews.firstMatch }
     private var glass: XCUIElement { page.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Màn hình MacBook'")).firstMatch }
     private var field: XCUIElement { page.textFields["Gõ chữ"] }
+    private var password: XCUIElement { page.secureTextFields["Gõ mật khẩu"] }
     private var keyboard: XCUIElement { safari.keyboards.firstMatch }
 
     override func setUp() {
@@ -186,7 +187,26 @@ final class Phone: XCTestCase {
         until("the same text on both", { mac("text") == field.value as? String })
     }
 
-    func test6LiesSideways() {
+    /// The Telex keyboard makes one letter of two also in a password field, but the Mac gets the keys.
+    func test6TypesAPassword() {
+        empty()
+        mac("password")
+        see(password)
+        XCTAssertTrue(keyboard.exists, "the keyboard closed")
+        type("vieetj2")
+        until("the keys on the Mac", { mac("text") == "vieetj2" })
+        mac("shot mat-khau")
+        XCTAssertFalse(keyboard.buttons["Emoji"].exists, "the keyboard is not the one for passwords")
+        type("<<a")
+        until("the correction on the Mac", { mac("text") == "vieeta" })
+        mac("plain")
+        see(field)
+        XCTAssertTrue(keyboard.exists, "the keyboard closed")
+        type("vieetj ")
+        until("a word on the Mac", { mac("text") == "việt " })
+    }
+
+    func test7LiesSideways() {
         empty()
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
@@ -200,7 +220,7 @@ final class Phone: XCTestCase {
         mac("shot doc")
     }
 
-    func test7GoesAwayAndComesBack() {
+    func test8GoesAwayAndComesBack() {
         empty()
         type("mootj hai")
         XCUIDevice.shared.press(.home)
@@ -214,7 +234,7 @@ final class Phone: XCTestCase {
         mac("shot quay-lai")
     }
 
-    func test8IsRememberedByFaceID() {
+    func test9IsRememberedByFaceID() {
         page.buttons["Thoát"].tap()
         mac("keep \(enterCode())")
         let make = page.buttons["Tạo khóa Face ID"]
@@ -243,7 +263,7 @@ final class Phone: XCTestCase {
         })
     }
 
-    func test9StopOnTheMac() {
+    func testStopOnTheMac() {
         mac("press Dừng")
         see(page.staticTexts["MacBook đang tắt truy cập từ xa"])
         mac("shot dung")

@@ -116,6 +116,8 @@ const does = {
   sentence: number => sentences[Number(number)],
   text: () => field.text,
   clear: () => field.clear(),
+  password: () => field.ask('password'),
+  plain: () => field.ask('text'),
   // How far the pointer has to go to the text field, in parts of the Mac's screen.
   async way() {
     const { field: [x, y], screen: [w, h] } = await field.ask('where')

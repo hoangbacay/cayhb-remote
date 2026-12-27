@@ -92,7 +92,27 @@ final class PaceTests: XCTestCase {
         }
         let gaps = zip(tries, tries.dropFirst()).map { $1 - $0 }
         XCTAssertGreaterThan(gaps.count, 8)
-        for (i, gap) in gaps.enumerated() { XCTAssertEqual(gap, min(5 * Double(1 << i), 300), accuracy: 2.5) }
+        for (i, gap) in gaps.enumerated() { XCTAssertEqual(gap, min(5 * Double(1 << i), 120), accuracy: 2.5) }
+    }
+
+    /// No part of an old Mac says that it is late, but fewer pictures come than before.
+    func testGoesBackWhereItGainsNothing() {
+        for most in [22, 28, 32] {
+            setUp()
+            move(4, most: most)
+            XCTAssertEqual(pace.rate, 30, "it had only \(most) a second")
+            move(596, most: most)
+            XCTAssertLessThan(seen.filter { $0 == 60 }.count, 25, "it keeps trying")
+        }
+    }
+
+    func testAScrollThatEndsSaysNothing() {
+        for _ in 0..<30 {
+            move(2.4)
+            move(1.1, most: 20)
+            now += 4
+        }
+        XCTAssertEqual(Set(seen.dropFirst(2)), [60])
     }
 
     func testForgetsOldTrouble() {

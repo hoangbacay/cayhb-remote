@@ -59,9 +59,10 @@ var passwordIsAsked: Bool {
     return windows.contains { $0[kCGWindowOwnerName as String] as? String == "SecurityAgent" }
 }
 
-final class Field: NSObject, NSTextViewDelegate {
+final class Field: NSObject, NSTextViewDelegate, NSTextFieldDelegate {
     private let window = NSWindow(contentRect: NSRect(x: 40, y: 60, width: 420, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
     private let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 320))
+    private let password = NSSecureTextField(frame: NSRect(x: 20, y: 240, width: 380, height: 30))
     private let patch = NSView(frame: NSRect(x: 0, y: 320, width: 420, height: 100))
     private let colors: [NSColor] = [(208, 32, 32), (32, 160, 32), (32, 64, 208), (128, 128, 128)]
         .map { NSColor(srgbRed: $0.0 / 255, green: $0.1 / 255, blue: $0.2 / 255, alpha: 1) }
@@ -72,6 +73,7 @@ final class Field: NSObject, NSTextViewDelegate {
         window.contentView?.addSubview(text)
         window.contentView?.addSubview(patch)
         text.delegate = self
+        password.delegate = self
         text.font = .systemFont(ofSize: 14)
         for (i, color) in colors.enumerated() {
             let view = NSView(frame: NSRect(x: 105 * i, y: 0, width: 105, height: 100))
@@ -95,6 +97,17 @@ final class Field: NSObject, NSTextViewDelegate {
             text.string = ""
             say(["text": ""])
             say(["clear": true])
+        case "password": // the caret is in a field for a password now
+            password.stringValue = ""
+            window.contentView?.addSubview(password)
+            window.makeFirstResponder(password)
+            say(["text": ""])
+            say(["password": true])
+        case "text": // and here in the usual one
+            password.removeFromSuperview()
+            window.makeFirstResponder(text)
+            say(["text": text.string])
+            say(["password": false])
         case "flip": // the first patch shows another colour, to see how long that takes to the phone
             let layer = patch.subviews[0].layer
             CATransaction.begin()
@@ -115,6 +128,7 @@ final class Field: NSObject, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) { say(["text": text.string]) }
+    func controlTextDidChange(_ notification: Notification) { say(["text": password.stringValue]) }
 
     private func say(_ message: [String: Any]) {
         FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: message) + Data("\n".utf8))
