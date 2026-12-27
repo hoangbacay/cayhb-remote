@@ -45,11 +45,12 @@ export class Mac {
   lines = [] // what Return finished
   inputs = []
   log = ''
+  devices = [] // those that it remembers
+  remembers = true
 
   constructor(frames) {
     this.#frames = frames
-    this.data = mkdtempSync(join(Mac.dir, 'data-'))
-    this.child = spawn(Mac.program, ['-dir', join(this.data, 'state')], { stdio: ['pipe', 'pipe', 'pipe'] })
+    this.child = spawn(Mac.program, { stdio: ['pipe', 'pipe', 'pipe'] })
     this.child.stdout.on('data', chunk => this.#read(chunk))
     this.child.stderr.on('data', chunk => (this.log += chunk))
     this.ended = new Promise(done => this.child.on('exit', done))
@@ -61,6 +62,12 @@ export class Mac {
     this.send({ t: 'pointer', x: 0.5, y: 0.5 })
     this.access(true)
     return this
+  }
+
+  // The owner has typed the password of the Mac.
+  remember(list) {
+    this.devices = list
+    this.send({ t: 'devices', devices: list })
   }
 
   // The switch in the menu. Off is the Stop button.
@@ -100,6 +107,10 @@ export class Mac {
     if (m.t === 'session') {
       this.session = Boolean(m.on)
       if (m.on && m.round !== this.round) throw new Error(`session of round ${m.round} in round ${this.round}`)
+    }
+    if (m.t === 'pair-key') {
+      if (this.remembers) this.remember([...this.devices, m.device])
+      this.send({ t: 'pair-kept', id: m.id, allow: this.remembers })
     }
     if (m.t === 'input') this.#act(m.input)
     if (m.t === 'keyframe') this.#next = 0

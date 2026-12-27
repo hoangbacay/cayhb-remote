@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/hoangbacay/cayhb-remote/internal/device"
 	"github.com/hoangbacay/cayhb-remote/internal/gate"
 	"github.com/hoangbacay/cayhb-remote/internal/link"
 	"github.com/hoangbacay/cayhb-remote/internal/passkey"
@@ -18,12 +17,8 @@ import (
 // enter lets a phone in for once, as the owner does it.
 func enter(t *testing.T) (g *gate.Gate, token string, phone sink) {
 	t.Helper()
-	store, err := device.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	mac := &helper{log: log.New(io.Discard, "", 0), store: store, out: newOutbox()}
-	g = gate.New(passkey.Site{Origin: origin, ID: "localhost"}, store, mac)
+	mac := &helper{log: log.New(io.Discard, "", 0), out: newOutbox()}
+	g = gate.New(passkey.Site{Origin: origin, ID: "localhost"}, mac)
 	g.Access(true, 1)
 	code, _, _ := g.OpenPairing()
 	ticket, digits, _ := g.Enter(code, "iPhone")

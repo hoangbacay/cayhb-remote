@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hoangbacay/cayhb-remote/internal/device"
 	"github.com/hoangbacay/cayhb-remote/internal/link"
 	"github.com/hoangbacay/cayhb-remote/internal/passkey"
 	"github.com/hoangbacay/cayhb-remote/internal/passkey/passkeytest"
@@ -32,6 +33,7 @@ type app struct {
 	done  chan error
 
 	name string // of the phone
+	list []device.Device
 
 	mu     sync.Mutex
 	got    []link.Msg
@@ -61,7 +63,7 @@ func start(t *testing.T) *app {
 	stdout, toMac := io.Pipe()
 	a := &app{T: t, Writer: link.NewWriter(stdin), stdin: stdin, url: "http://" + ln.Addr().String(), log: &safeBuffer{}, done: make(chan error, 1), name: "iPhone"}
 	go func() {
-		a.done <- Run(context.Background(), Config{Dir: t.TempDir(), Origin: origin, Listener: ln, Log: a.log}, fromMac, toMac)
+		a.done <- Run(context.Background(), Config{Origin: origin, Listener: ln, Log: a.log}, fromMac, toMac)
 		toMac.Close()
 	}()
 	go func() {
@@ -184,7 +186,7 @@ func (a *app) add(phone *passkeytest.Phone, keep bool) (token string) {
 		a.Fatalf("got %+v", m)
 	}
 	a.say(link.Msg{T: "pair-answer", ID: ask.ID, Digits: in["digits"], Allow: true, Keep: keep})
-	if m := a.expect("pair-done"); m.ID != ask.ID {
+	if m := a.expect("pair-done"); m.ID != ask.ID || m.Allow != keep {
 		a.Fatalf("got %+v", m)
 	}
 	_, reply := a.post("/api/wait", map[string]string{"ticket": in["ticket"]})
@@ -195,10 +197,23 @@ func (a *app) add(phone *passkeytest.Phone, keep bool) (token string) {
 		a.Fatalf("the phone was told %v", reply)
 	}
 	challenge, _ := base64.RawURLEncoding.DecodeString(reply["challenge"])
+	kept := make(chan struct{})
+	go func() {
+		defer close(kept)
+		m := a.expect("pair-key")
+		if m.ID != ask.ID || m.Device == nil || m.Device.Name != a.name {
+			a.Errorf("to remember: %+v", m)
+			return
+		}
+		a.list = append(a.list, *m.Device)
+		a.say(link.Msg{T: "devices", Devices: a.list})
+		a.say(link.Msg{T: "pair-kept", ID: m.ID, Allow: true})
+	}()
 	_, out := a.post("/api/enroll", struct {
 		Ticket string `json:"ticket"`
 		passkey.Registration
 	}{in["ticket"], phone.Register(challenge)})
+	<-kept
 	a.secret = append(a.secret, strings.TrimPrefix(a.cookie, "__Host-cayhb="))
 	return out["token"]
 }
@@ -230,9 +245,6 @@ func picture(key bool) link.Video {
 
 func TestWholeFlowOverPipes(t *testing.T) {
 	a := start(t)
-	if m := a.expect("devices"); len(m.Devices) != 0 {
-		t.Fatalf("remembered %v from the start", m.Devices)
-	}
 	a.say(link.Msg{T: "pair-open"})
 	if m := a.expect("error"); m.Error != "off" {
 		t.Fatalf("adding a device while switched off: %+v", m)
@@ -243,11 +255,7 @@ func TestWholeFlowOverPipes(t *testing.T) {
 
 	key := passkeytest.New(passkey.Site{Origin: origin, ID: "localhost"})
 	token := a.add(key, true)
-	list := a.expect("devices").Devices
-	if len(list) != 1 || list[0].Name != "iPhone" || list[0].Added == 0 {
-		t.Fatalf("the owner sees %+v", list)
-	}
-	if m := a.expect("session"); !m.On || m.Round != 7 || m.Name != "iPhone" {
+	if m := a.expect("session"); !m.On || m.Round != 7 || m.Name != "iPhone" || m.ID != a.list[0].ID {
 		t.Fatalf("got %+v", m)
 	}
 
@@ -282,12 +290,9 @@ func TestWholeFlowOverPipes(t *testing.T) {
 		return slices.Equal(typed, []string{"xong"})
 	})
 
-	a.say(link.Msg{T: "forget", ID: list[0].ID})
+	a.say(link.Msg{T: "devices"})
 	if m := a.expect("session"); m.On {
 		t.Fatalf("got %+v", m)
-	}
-	if m := a.expect("devices"); len(m.Devices) != 0 {
-		t.Fatalf("still remembered: %+v", m.Devices)
 	}
 	a.until("the phone is cut off", again.Closed.Load)
 	if _, out := a.post("/api/hello", struct{}{}); out["state"] != "stranger" {
@@ -429,19 +434,33 @@ func TestOnlyListensOnThisMac(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := strings.NewReader("") // it would end by itself, without an error
-	if err := Run(t.Context(), Config{Dir: t.TempDir(), Origin: origin, Listener: ln, Log: io.Discard}, in, io.Discard); err == nil {
+	if err := Run(t.Context(), Config{Origin: origin, Listener: ln, Log: io.Discard}, in, io.Discard); err == nil {
 		t.Fatal("served the whole network")
 	}
 }
 
-func TestUnknownMessageEndsIt(t *testing.T) {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var in bytes.Buffer
-	link.NewWriter(&in).JSON(link.Msg{T: "surprise"})
-	if err := Run(t.Context(), Config{Dir: t.TempDir(), Origin: origin, Listener: ln, Log: io.Discard}, &in, io.Discard); err == nil {
-		t.Fatal("went on with a Mac app it does not understand")
+func TestKnowsTheDevicesOfTheMacApp(t *testing.T) {
+	a := start(t)
+	d, cookie := device.New("iPad", []byte("key id"), []byte("public key"))
+	a.say(link.Msg{T: "devices", Devices: []device.Device{d}})
+	a.say(link.Msg{T: "access", On: true, Round: 1})
+	a.cookie = "__Host-cayhb=" + cookie
+	a.until("the device is greeted", func() bool {
+		_, out := a.post("/api/hello", struct{}{})
+		return out["state"] == "known" && out["name"] == "iPad"
+	})
+}
+
+func TestStrangeMessageEndsIt(t *testing.T) {
+	for _, m := range []link.Msg{{T: "surprise"}, {T: "devices", Devices: []device.Device{{ID: "a", Name: "no key"}}}} {
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var in bytes.Buffer
+		link.NewWriter(&in).JSON(m)
+		if err := Run(t.Context(), Config{Origin: origin, Listener: ln, Log: io.Discard}, &in, io.Discard); err == nil {
+			t.Fatalf("went on with a Mac app it does not understand: %+v", m)
+		}
 	}
 }

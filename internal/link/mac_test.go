@@ -6,19 +6,23 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/hoangbacay/cayhb-remote/internal/device"
 )
 
 // The Mac app reads to-mac.bin and writes from-mac.bin in mac/Tests/CayhbCoreTests/LinkTests.swift.
 // UPDATE=1 writes to-mac.bin anew.
 func TestSharedWithTheMacApp(t *testing.T) {
+	phone := device.Device{ID: "d1", Name: "iPhone", KeyID: []byte{1, 0xfe}, Key: []byte{4, 0xff}, CookieHash: []byte{0xfb, 0xff}, Added: 1_800_000_000}
 	var out bytes.Buffer
 	w := NewWriter(&out)
 	for _, m := range []Msg{
 		{T: "ready"},
 		{T: "pair-code", Code: "0123456789", Seconds: 120},
 		{T: "pair-ask", ID: "abc", Name: "iPhone của tôi"},
-		{T: "devices", Devices: []Device{{"abc", "iPhone", 1_800_000_000, 1_800_000_100}}},
-		{T: "session", On: true, Round: 3, Name: "iPhone"},
+		{T: "pair-done", ID: "abc", Allow: true},
+		{T: "pair-key", ID: "abc", Device: &phone},
+		{T: "session", On: true, Round: 3, ID: "d1", Name: "iPhone"},
 		{T: "input", Input: &Input{T: "text", S: "Tiếng Việt 👨‍👩‍👧‍👦 \"/\\ ", Q: 1}},
 		{T: "input", Input: &Input{T: "key", K: 36, F: 9, Down: true, Q: 2}},
 		{T: "input", Input: &Input{T: "move", X: 0.25, Y: 1, N: 7, Q: 2}},
@@ -48,7 +52,9 @@ func TestSharedWithTheMacApp(t *testing.T) {
 		Msg{T: "access", On: true, Round: 3},
 		Msg{T: "pair-open"},
 		Msg{T: "pair-answer", ID: "abc", Digits: "001234", Allow: true, Keep: true},
-		Msg{T: "forget", ID: "abc"},
+		Msg{T: "devices", Devices: []device.Device{phone}},
+		Msg{T: "devices"},
+		Msg{T: "pair-kept", ID: "abc", Allow: true},
 		Msg{T: "screen", W: 1440, H: 900},
 		Msg{T: "pointer", X: 0.5, Y: 0.25},
 		Msg{T: "cursor", X: 4, Y: 8.5, W: 17, H: 23, PNG: []byte{0x89, 'P', 0xff, 0}},

@@ -232,9 +232,9 @@ story('một iPhone mới: duyệt trên Mac, tạo khóa Face ID rồi thấy h
   assert.equal(mac.session, false, 'no session before the key exists')
   await phone.button('Tạo khóa Face ID').click()
 
-  assert.equal((await mac.expect('session')).name, 'iPhone của tôi')
-  const { devices: list } = await mac.expect('devices', m => m.devices?.length === 1)
-  assert.equal(list[0].name, 'iPhone của tôi')
+  const { name: controls, id: known } = await mac.expect('session')
+  assert.equal(controls, 'iPhone của tôi')
+  assert.deepEqual(mac.devices.map(d => d.id), [known])
   await phone.picture()
   await phone.shot('4-dieu-khien')
 })
@@ -451,10 +451,19 @@ story('mất cookie thì phải duyệt lại, dù còn khóa Face ID', async (m
 
 story('xóa thiết bị trên Mac thì bị ngắt và phải duyệt lại', async (mac, phone) => {
   await remember(mac, phone)
-  const { devices: list } = await mac.expect('devices', m => m.devices?.length === 1)
-  mac.send({ t: 'forget', id: list[0].id })
+  mac.remember([])
   await mac.expect('session', m => !m.on)
   await phone.sees('Thiết bị này chưa được phép')
+})
+
+story('Mac không nhớ được thiết bị thì không cho vào', async (mac, phone) => {
+  mac.remembers = false
+  const { id, digits } = await ask(mac, phone, 'iPhone của tôi')
+  mac.send({ t: 'pair-answer', id, digits, allow: true, keep: true })
+  await phone.button('Tạo khóa Face ID').click()
+  await phone.page.getByText('MacBook chưa nhớ được thiết bị này').waitFor()
+  assert.equal(mac.session, false)
+  assert.deepEqual(await phone.context.cookies(), [])
 })
 
 story('gõ tiếng Việt, sửa chữ, dán và Enter', async (mac, phone) => {

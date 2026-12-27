@@ -3,54 +3,34 @@ package device
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
 
-func open(t *testing.T, dir string) *Store {
-	t.Helper()
-	s, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
-}
-
 func add(t *testing.T, s *Store, name string) (Device, string) {
 	t.Helper()
-	d, cookie, err := s.Add(name, []byte("key id"), []byte("public key"))
-	if err != nil {
+	d, cookie := New(name, []byte("key id"), []byte("public key"))
+	if err := s.Set(append(s.List(), d)); err != nil {
 		t.Fatal(err)
 	}
 	return d, cookie
 }
 
-func TestSurvivesRestart(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "state")
-	d, cookie := add(t, open(t, dir), "iPhone của anh")
-
-	got, ok := open(t, dir).ByCookie(cookie)
-	if !ok {
-		t.Fatal("the device is gone after a restart")
-	}
-	if got.ID != d.ID || got.Name != "iPhone của anh" || string(got.KeyID) != "key id" ||
-		string(got.Key) != "public key" || !got.Added.Equal(d.Added) {
-		t.Fatalf("want %+v, got %+v", d, got)
-	}
-}
-
 func TestOnlyTheRightCookieWorks(t *testing.T) {
-	s := open(t, t.TempDir())
-	_, first := add(t, s, "một")
-	_, second := add(t, s, "hai")
+	var s Store
+	_, first := add(t, &s, "một")
+	want, second := add(t, &s, "hai")
 	if first == second {
 		t.Fatal("two devices got the same cookie")
 	}
-	if d, ok := s.ByCookie(second); !ok || d.Name != "hai" {
+	d, ok := s.ByCookie(second)
+	if !ok || d.ID != want.ID || d.Name != "hai" || string(d.KeyID) != "key id" || string(d.Key) != "public key" {
 		t.Fatalf("got %+v, %v", d, ok)
+	}
+	if age := time.Now().Unix() - d.Added; age < 0 || age > 60 {
+		t.Fatalf("added %d seconds ago", age)
 	}
 	for _, bad := range []string{"", "x", first[1:], first + "A", second[:10]} {
 		if d, ok := s.ByCookie(bad); ok {
@@ -59,107 +39,76 @@ func TestOnlyTheRightCookieWorks(t *testing.T) {
 	}
 }
 
-func TestCookieIsNotOnDisk(t *testing.T) {
-	dir := t.TempDir()
-	_, cookie := add(t, open(t, dir), "iPhone")
+func TestTheListDoesNotHoldTheCookie(t *testing.T) {
+	d, cookie := New("iPhone", []byte("key id"), []byte("public key"))
 	raw, err := base64.RawURLEncoding.DecodeString(cookie)
 	if err != nil || len(raw) != 32 {
 		t.Fatalf("cookie should be 32 random bytes: %d, %v", len(raw), err)
 	}
-	disk, err := os.ReadFile(filepath.Join(dir, "devices.json"))
+	list, err := json.Marshal([]Device{d})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, form := range [][]byte{[]byte(cookie), raw, []byte(base64.StdEncoding.EncodeToString(raw))} {
-		if bytes.Contains(disk, form) {
-			t.Fatal("whoever reads the file could sign in with it")
+		if bytes.Contains(list, form) {
+			t.Fatal("whoever reads the list could sign in with it")
 		}
 	}
 }
 
-func TestPrivateModes(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "state")
-	if err := os.Mkdir(dir, 0o755); err != nil {
+func TestIncompleteListIsRefused(t *testing.T) {
+	var s Store
+	_, cookie := add(t, &s, "cũ")
+	good, _ := New("mới", []byte("k"), []byte("p"))
+	for _, spoil := range []func(*Device){
+		func(d *Device) { d.ID = "" },
+		func(d *Device) { d.KeyID = nil },
+		func(d *Device) { d.Key = nil },
+		func(d *Device) { d.CookieHash = nil },
+		func(d *Device) { d.CookieHash = d.CookieHash[1:] },
+	} {
+		bad := good
+		spoil(&bad)
+		if err := s.Set([]Device{good, bad}); !errors.Is(err, ErrDamaged) {
+			t.Errorf("%+v: want ErrDamaged, got %v", bad, err)
+		}
+		if _, ok := s.ByCookie(cookie); !ok || len(s.List()) != 1 {
+			t.Fatal("the old list is gone")
+		}
+	}
+}
+
+func TestANewListReplacesTheOldOne(t *testing.T) {
+	var s Store
+	gone, cookie := add(t, &s, "cũ")
+	left, kept := add(t, &s, "mới")
+	if err := s.Set([]Device{left}); err != nil {
 		t.Fatal(err)
 	}
-	add(t, open(t, dir), "iPhone")
-	for path, want := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, "devices.json"): 0o600} {
-		info, err := os.Stat(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := info.Mode().Perm(); got != want {
-			t.Errorf("%s: want %o, got %o", filepath.Base(path), want, got)
-		}
+	if _, ok := s.ByCookie(cookie); ok || s.Has(gone.ID) {
+		t.Fatal("a removed device is still known")
 	}
-}
-
-func TestDamagedFileIsRefused(t *testing.T) {
-	for _, damaged := range []string{"", "{", `[{"id":""}]`, `[{"id":"a","nam":"x"}]`} {
-		dir := t.TempDir()
-		path := filepath.Join(dir, "devices.json")
-		if err := os.WriteFile(path, []byte(damaged), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Open(dir); err == nil {
-			t.Errorf("%q: opened as if nothing was wrong", damaged)
-		}
-		if kept, _ := os.ReadFile(path); string(kept) != damaged {
-			t.Errorf("%q: the file was changed", damaged)
-		}
-	}
-}
-
-func TestRemove(t *testing.T) {
-	dir := t.TempDir()
-	s := open(t, dir)
-	gone, cookie := add(t, s, "cũ")
-	_, kept := add(t, s, "mới")
-	if err := s.Remove(gone.ID); err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []*Store{s, open(t, dir)} {
-		if _, ok := s.ByCookie(cookie); ok {
-			t.Fatal("a removed device is still known")
-		}
-		if _, ok := s.ByCookie(kept); !ok {
-			t.Fatal("another device was removed too")
-		}
-	}
-	if err := s.Remove(gone.ID); !errors.Is(err, ErrUnknown) {
-		t.Fatalf("removing twice: want ErrUnknown, got %v", err)
-	}
-}
-
-func TestSeenIsRemembered(t *testing.T) {
-	dir := t.TempDir()
-	s := open(t, dir)
-	d, cookie := add(t, s, "iPhone")
-	time.Sleep(2 * time.Millisecond)
-	if err := s.Seen(d.ID); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := open(t, dir).ByCookie(cookie); !got.Seen.After(d.Seen) {
-		t.Fatalf("last use not updated: %v, was %v", got.Seen, d.Seen)
+	if _, ok := s.ByCookie(kept); !ok || !s.Has(left.ID) {
+		t.Fatal("another device was removed too")
 	}
 }
 
 func TestAtMost20(t *testing.T) {
-	s := open(t, t.TempDir())
-	for range 20 {
-		add(t, s, "iPhone")
+	var s Store
+	for i := range 20 {
+		if s.Full() {
+			t.Fatalf("full with %d", i)
+		}
+		add(t, &s, "iPhone")
 	}
-	if _, _, err := s.Add("thừa", []byte("k"), []byte("p")); !errors.Is(err, ErrFull) {
-		t.Fatalf("want ErrFull, got %v", err)
-	}
-	if n := len(s.List()); n != 20 {
-		t.Fatalf("want 20 devices, got %d", n)
+	if !s.Full() {
+		t.Fatal("not full with 20")
 	}
 }
 
 func TestListIsACopy(t *testing.T) {
-	s := open(t, t.TempDir())
-	add(t, s, "iPhone")
+	var s Store
+	add(t, &s, "iPhone")
 	s.List()[0].Name = "đổi"
 	if got := s.List()[0].Name; got != "iPhone" {
 		t.Fatalf("a caller changed the store: %q", got)

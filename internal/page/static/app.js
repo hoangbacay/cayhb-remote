@@ -128,9 +128,11 @@ when($('make'), 'click', $('make'), async () => {
     return show('stranger', `Thiết bị này chưa bật ${LOCK}. Bật lên rồi thêm lại, hoặc chọn Chỉ lần này trên MacBook.`)
   }
   try {
-    enter(await call('enroll', { ticket: question.ticket, ...key }))
+    enter(await call('enroll', { ticket: question.ticket, ...key }, { patience: 25_000 })) // the Mac writes it down
   } catch (e) {
-    show('stranger', words(e, 'Đã hết giờ chờ. Thêm lại từ đầu.'))
+    show('stranger', e.reason === 'failed'
+      ? 'MacBook chưa nhớ được thiết bị này. Thêm lại từ đầu.'
+      : words(e, 'Đã hết giờ chờ. Thêm lại từ đầu.'))
   }
 })
 

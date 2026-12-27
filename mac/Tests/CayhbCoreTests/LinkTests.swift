@@ -20,6 +20,7 @@ final class LinkTests: XCTestCase {
         return FrameReader(pipe.fileHandleForReading)
     }
     private var kept: [Pipe] = []
+    private let phone = Device(id: "d1", name: "iPhone", keyId: Data([1, 0xfe]), key: Data([4, 0xff]), cookieHash: Data([0xfb, 0xff]), added: 1_800_000_000)
 
     func testReadsWhatTheNetworkPartWrites() throws {
         let reader = try pipe(shared("to-mac.bin"))
@@ -29,8 +30,9 @@ final class LinkTests: XCTestCase {
             Message("ready"),
             Message("pair-code", code: "0123456789", seconds: 120),
             Message("pair-ask", id: "abc", name: "iPhone của tôi"),
-            Message("devices", devices: [Device(id: "abc", name: "iPhone", added: 1_800_000_000, seen: 1_800_000_100)]),
-            Message("session", on: true, round: 3, name: "iPhone"),
+            Message("pair-done", id: "abc", allow: true),
+            Message("pair-key", id: "abc", device: phone),
+            Message("session", on: true, round: 3, id: "d1", name: "iPhone"),
             Message("input", input: Input(t: "text", s: "Tiếng Việt 👨‍👩‍👧‍👦 \"/\\ ", q: 1)),
             Message("input", input: Input(t: "key", k: 36, f: 9, down: true, q: 2)),
             Message("input", input: Input(t: "move", x: 0.25, y: 1, n: 7, q: 2)),
@@ -45,7 +47,9 @@ final class LinkTests: XCTestCase {
             Message("access", on: true, round: 3),
             Message("pair-open"),
             Message("pair-answer", id: "abc", digits: "001234", allow: true, keep: true),
-            Message("forget", id: "abc"),
+            Message("devices", devices: [phone]),
+            Message("devices"),
+            Message("pair-kept", id: "abc", allow: true),
             Message("screen", w: 1440, h: 900),
             Message("pointer", x: 0.5, y: 0.25),
             Message("cursor", x: 4, y: 8.5, w: 17, h: 23, png: Data([0x89, 0x50, 0xff, 0])),

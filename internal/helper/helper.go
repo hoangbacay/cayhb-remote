@@ -24,18 +24,16 @@ import (
 )
 
 type Config struct {
-	Dir      string       // where the remembered devices are kept
 	Origin   string       // address of the page, as the phone sees it
 	Listener net.Listener // on this Mac only
 	Log      io.Writer    // what happened, never what was typed, shown or used to sign in
 }
 
 type helper struct {
-	log   *log.Logger
-	store *device.Store
-	gate  *gate.Gate
-	out   *outbox
-	last  atomic.Pointer[connection]
+	log  *log.Logger
+	gate *gate.Gate
+	out  *outbox
+	last atomic.Pointer[connection]
 
 	joining sync.Mutex // one connection is made at a time
 	session *gate.Session
@@ -61,13 +59,9 @@ func Run(ctx context.Context, c Config, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	store, err := device.Open(c.Dir)
-	if err != nil {
-		return err
-	}
-	h := &helper{log: log.New(c.Log, "", log.LstdFlags), store: store, out: newOutbox(), kept: map[string]link.Msg{}}
+	h := &helper{log: log.New(c.Log, "", log.LstdFlags), out: newOutbox(), kept: map[string]link.Msg{}}
 	site := passkey.Site{Origin: c.Origin, ID: origin.Hostname()}
-	h.gate = gate.New(site, store, h)
+	h.gate = gate.New(site, h)
 	server := &http.Server{
 		Handler:           page.New(h.gate, site, h.connect, func(r *http.Request) string { return limit.Source(r.RemoteAddr) }),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -79,7 +73,6 @@ func Run(ctx context.Context, c Config, in io.Reader, out io.Writer) error {
 	}
 
 	h.out.put(link.Msg{T: "ready"}, nil)
-	h.Devices()
 	h.log.Print("phần mạng đã chạy")
 	ended := make(chan error, 3)
 	go func() { ended <- server.Serve(c.Listener) }()
@@ -157,10 +150,11 @@ func (h *helper) obey(m link.Msg) error {
 		case err == nil:
 			h.log.Print("chủ máy từ chối thiết bị")
 		}
-	case "forget":
-		if h.gate.Forget(m.ID) == nil {
-			h.log.Print("chủ máy xóa một thiết bị")
-		}
+	case "pair-kept":
+		h.gate.Kept(m.ID, m.Allow)
+	case "devices":
+		h.log.Printf("số thiết bị được nhớ: %d", len(m.Devices))
+		return h.gate.Devices(m.Devices)
 	case "screen", "cursor", "secret", "pointer":
 		h.keep(m)
 		if p := h.phone(); p != nil {
@@ -270,27 +264,24 @@ func (s sink) put(m link.Msg) { s.out.put(m, s.session.Context()) }
 // The gate calls these with its lock held.
 
 func (h *helper) Ask(id, name string) { h.out.put(link.Msg{T: "pair-ask", ID: id, Name: name}, nil) }
-func (h *helper) Close(id string)     { h.out.put(link.Msg{T: "pair-done", ID: id}, nil) }
+func (h *helper) Close(id string, enroll bool) {
+	h.out.put(link.Msg{T: "pair-done", ID: id, Allow: enroll}, nil)
+}
+func (h *helper) Key(id string, d device.Device) {
+	h.out.put(link.Msg{T: "pair-key", ID: id, Device: &d}, nil)
+}
 
-func (h *helper) Session(round uint64, on bool, name string) {
+func (h *helper) Session(round uint64, on bool, d device.Device) {
 	if on { // the Mac app answers with how it is now
 		h.mu.Lock()
 		delete(h.kept, "cursor")
 		delete(h.kept, "secret")
 		h.mu.Unlock()
 	}
-	h.out.put(link.Msg{T: "session", Round: round, On: on, Name: name}, nil)
+	h.out.put(link.Msg{T: "session", Round: round, On: on, ID: d.ID, Name: d.Name}, nil)
 	if on {
 		h.log.Print("bắt đầu phiên điều khiển")
 	} else {
 		h.log.Print("kết thúc phiên điều khiển")
 	}
-}
-
-func (h *helper) Devices() {
-	var list []link.Device
-	for _, d := range h.store.List() {
-		list = append(list, link.Device{ID: d.ID, Name: d.Name, Added: d.Added.Unix(), Seen: d.Seen.Unix()})
-	}
-	h.out.put(link.Msg{T: "devices", Devices: list}, nil)
 }

@@ -13,6 +13,8 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	"github.com/hoangbacay/cayhb-remote/internal/device"
 )
 
 const (
@@ -31,33 +33,26 @@ var ErrTooBig = errors.New("link: frame too big")
 
 // Msg is every JSON message in either direction. T names it; each message uses only some fields.
 type Msg struct {
-	T       string   `json:"t"`
-	On      bool     `json:"on,omitempty"`
-	Round   uint64   `json:"round,omitempty"`
-	ID      string   `json:"id,omitempty"`
-	Name    string   `json:"name,omitempty"`
-	Code    string   `json:"code,omitempty"`
-	Seconds int      `json:"seconds,omitempty"`
-	Digits  string   `json:"digits,omitempty"`
-	Allow   bool     `json:"allow,omitempty"`
-	Keep    bool     `json:"keep,omitempty"`
-	Kbps    int      `json:"kbps,omitempty"`
-	X       float64  `json:"x,omitempty"`
-	Y       float64  `json:"y,omitempty"`
-	W       int      `json:"w,omitempty"`
-	H       int      `json:"h,omitempty"`
-	PNG     []byte   `json:"png,omitempty"` // the pointer as the Mac draws it
-	Error   string   `json:"error,omitempty"`
-	Devices []Device `json:"devices,omitempty"`
-	Input   *Input   `json:"input,omitempty"`
-}
-
-// Device is a trusted device as the Mac app lists it. Times are Unix seconds.
-type Device struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Added int64  `json:"added"`
-	Seen  int64  `json:"seen"`
+	T       string          `json:"t"`
+	On      bool            `json:"on,omitempty"`
+	Round   uint64          `json:"round,omitempty"`
+	ID      string          `json:"id,omitempty"`
+	Name    string          `json:"name,omitempty"`
+	Code    string          `json:"code,omitempty"`
+	Seconds int             `json:"seconds,omitempty"`
+	Digits  string          `json:"digits,omitempty"`
+	Allow   bool            `json:"allow,omitempty"`
+	Keep    bool            `json:"keep,omitempty"`
+	Kbps    int             `json:"kbps,omitempty"`
+	X       float64         `json:"x,omitempty"`
+	Y       float64         `json:"y,omitempty"`
+	W       int             `json:"w,omitempty"`
+	H       int             `json:"h,omitempty"`
+	PNG     []byte          `json:"png,omitempty"` // the pointer as the Mac draws it
+	Error   string          `json:"error,omitempty"`
+	Device  *device.Device  `json:"device,omitempty"`
+	Devices []device.Device `json:"devices,omitempty"`
+	Input   *Input          `json:"input,omitempty"`
 }
 
 // Video is one H.264 access unit in Annex B form. Time is when the screen was captured.

@@ -277,11 +277,11 @@ type entry struct {
 	Token string `json:"token"`
 }
 
-func (p *page) enroll(w http.ResponseWriter, _ *http.Request, in struct {
+func (p *page) enroll(w http.ResponseWriter, r *http.Request, in struct {
 	Ticket string `json:"ticket"`
 	passkey.Registration
 }) (any, error) {
-	token, cookie, err := p.gate.Enroll(in.Ticket, in.Registration)
+	token, cookie, err := p.gate.Enroll(r.Context(), in.Ticket, in.Registration)
 	if err != nil {
 		return nil, err
 	}

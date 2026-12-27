@@ -10,7 +10,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"slices"
 	"sync"
 	"time"
 
@@ -20,6 +19,7 @@ import (
 
 const (
 	pairTime = 120 * time.Second // for the code, for the owner's answer and for each Face ID challenge
+	keepTime = 20 * time.Second  // for the Mac app to write a device down
 	dropTime = 60 * time.Second  // how long a session waits for a lost phone
 	idleTime = 10 * time.Minute  // how long it lasts when nobody touches the phone
 	maxWrong = 3                 // wrong tries at the six digits
@@ -30,20 +30,21 @@ var (
 	ErrDenied = errors.New("gate: not allowed")
 	ErrBusy   = errors.New("gate: the Mac is busy with another device")
 	ErrWrong  = errors.New("gate: the digits do not match")
+	ErrKeep   = errors.New("gate: the Mac did not remember the device")
 )
 
 // Mac is what the gate asks of the Mac app. The methods run with the lock held:
 // they must return at once and must not call the gate.
 type Mac interface {
-	Ask(id, name string)                        // ask the owner for the six digits shown on the phone
-	Close(id string)                            // take that question down
-	Session(round uint64, on bool, name string) // start or end control
-	Devices()                                   // the list of remembered devices changed
+	Ask(id, name string)                            // ask the owner for the six digits shown on the phone
+	Close(id string, enroll bool)                   // take that question down; if enroll, Key or Close follows
+	Key(id string, d device.Device)                 // remember this device and answer with Devices and Kept
+	Session(round uint64, on bool, d device.Device) // start or end control; the ID is empty when allowed only this time
 }
 
 type Gate struct {
 	site  passkey.Site
-	store *device.Store
+	store device.Store
 	mac   Mac
 
 	mu         sync.Mutex
@@ -60,8 +61,26 @@ type challenge struct {
 	until time.Time
 }
 
-func New(site passkey.Site, store *device.Store, mac Mac) *Gate {
-	return &Gate{site: site, store: store, mac: mac, challenges: map[string]challenge{}}
+func New(site passkey.Site, mac Mac) *Gate {
+	return &Gate{site: site, mac: mac, challenges: map[string]challenge{}}
+}
+
+// Devices takes the list of remembered devices from the Mac app. One that is missing is out at once.
+func (g *Gate) Devices(list []device.Device) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.store.Set(list); err != nil {
+		return err
+	}
+	for id := range g.challenges {
+		if !g.store.Has(id) {
+			delete(g.challenges, id)
+		}
+	}
+	if s := g.session; s != nil && s.device != "" && !g.store.Has(s.device) {
+		g.end()
+	}
+	return nil
 }
 
 // Access is the owner's switch on the Mac. Turning it off is the stop button.
@@ -107,35 +126,18 @@ func (g *Gate) Login(d device.Device, a passkey.Assertion) (token string, err er
 	if !ok || !time.Now().Before(c.until) || g.site.Verify(a, c.value, d.KeyID, d.Key) != nil {
 		return "", ErrDenied
 	}
-	g.store.Seen(d.ID) // only the date shown to the owner, not worth refusing entry over
-	g.mac.Devices()
-	return g.open(secret(), d.ID, d.Name), nil
+	return g.open(secret(), d), nil
 }
 
 func (g *Gate) mayEnter(d device.Device) error {
 	switch {
 	case !g.on:
 		return ErrOff
-	case !slices.ContainsFunc(g.store.List(), func(v device.Device) bool { return v.ID == d.ID }):
+	case !g.store.Has(d.ID):
 		return ErrDenied
 	case g.pairing(), g.session != nil && g.session.device != d.ID:
 		return ErrBusy
 	}
-	return nil
-}
-
-// Forget removes a remembered device and ends its session.
-func (g *Gate) Forget(id string) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if err := g.store.Remove(id); err != nil {
-		return err
-	}
-	delete(g.challenges, id)
-	if g.session != nil && g.session.device == id {
-		g.end()
-	}
-	g.mac.Devices()
 	return nil
 }
 
@@ -162,16 +164,16 @@ type Session struct {
 }
 
 // open starts a session. The same device may take over its own older session.
-func (g *Gate) open(token, deviceID, name string) string {
+func (g *Gate) open(token string, d device.Device) string {
 	if g.session != nil {
 		g.session.close()
 	}
-	s := &Session{gate: g, token: token, device: deviceID}
+	s := &Session{gate: g, token: token, device: d.ID}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.grace = time.AfterFunc(dropTime, s.expire)
 	s.idle = time.AfterFunc(idleTime, s.tire)
 	g.session = s
-	g.mac.Session(g.round, true, name)
+	g.mac.Session(g.round, true, d)
 	return token
 }
 
@@ -185,7 +187,7 @@ func (g *Gate) end() {
 	if !g.pairing() {
 		g.ask = nil // an "allow once" answer still held the token
 	}
-	g.mac.Session(g.round, false, "")
+	g.mac.Session(g.round, false, device.Device{})
 }
 
 func (s *Session) close() {

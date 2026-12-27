@@ -3,6 +3,7 @@ package gate
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,9 +23,16 @@ type mac struct {
 	asks   []string // IDs of questions shown to the owner
 	names  []string
 	closed []string
+	keys   chan key // devices that the Mac app shall remember
 	on     bool
 	round  uint64
 	name   string
+	device string // its ID
+}
+
+type key struct {
+	id     string
+	device device.Device
 }
 
 func (m *mac) Ask(id, name string) {
@@ -32,17 +40,20 @@ func (m *mac) Ask(id, name string) {
 	defer m.mu.Unlock()
 	m.asks, m.names = append(m.asks, id), append(m.names, name)
 }
-func (m *mac) Close(id string) {
+func (m *mac) Close(id string, enroll bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if enroll {
+		id += " enrolls"
+	}
 	m.closed = append(m.closed, id)
 }
-func (m *mac) Session(round uint64, on bool, name string) {
+func (m *mac) Key(id string, d device.Device) { m.keys <- key{id, d} }
+func (m *mac) Session(round uint64, on bool, d device.Device) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.round, m.on, m.name = round, on, name
+	m.round, m.on, m.name, m.device = round, on, d.Name, d.ID
 }
-func (m *mac) Devices() {}
 
 func (m *mac) controlled() bool {
 	m.mu.Lock()
@@ -63,19 +74,18 @@ func (m *mac) lastAsk(t *testing.T) string {
 type world struct {
 	*testing.T
 	*Gate
-	mac   *mac
-	store *device.Store
+	mac *mac
+}
+
+func build(t *testing.T) world {
+	m := &mac{keys: make(chan key, 1)}
+	return world{t, New(site, m), m}
 }
 
 // run gives each test a gate with access on, and its own clock.
 func run(t *testing.T, test func(w world)) {
 	synctest.Test(t, func(t *testing.T) {
-		store, err := device.Open(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := &mac{}
-		w := world{t, New(site, store, m), m, store}
+		w := build(t)
 		w.Access(true, 1)
 		test(w)
 		w.Access(false, 0)
@@ -112,8 +122,13 @@ func (w world) knock(name string) (ticket, digits string) {
 	return ticket, digits
 }
 
-// remember takes a new phone through pairing with "remember this device".
-func (w world) remember(name string) (p *passkeytest.Phone, cookie, token string) {
+type entry struct {
+	token, cookie string
+	err           error
+}
+
+// enroll takes a new phone up to the point where the Mac app shall remember it.
+func (w world) enroll(name string) (p *passkeytest.Phone, k key, in <-chan entry) {
 	w.Helper()
 	ticket, digits := w.knock(name)
 	w.must(w.Answer(w.mac.lastAsk(w.T), digits, true, true))
@@ -122,9 +137,28 @@ func (w world) remember(name string) (p *passkeytest.Phone, cookie, token string
 		w.Fatalf("want enroll, got %+v", reply)
 	}
 	p = passkeytest.New(site)
-	token, cookie, err := w.Enroll(ticket, p.Register(reply.Challenge))
-	w.must(err)
-	return p, cookie, token
+	answer := make(chan entry, 1)
+	go func() {
+		token, cookie, err := w.Enroll(context.Background(), ticket, p.Register(reply.Challenge))
+		answer <- entry{token, cookie, err}
+	}()
+	return p, <-w.mac.keys, answer
+}
+
+// remember takes a new phone through pairing with "remember this device".
+func (w world) remember(name string) (p *passkeytest.Phone, cookie, token string) {
+	w.Helper()
+	p, k, in := w.enroll(name)
+	w.must(w.Devices(append(w.store.List(), k.device)))
+	w.Kept(k.id, true)
+	got := <-in
+	w.must(got.err)
+	return p, got.cookie, got.token
+}
+
+func (w world) forget(id string) {
+	w.Helper()
+	w.must(w.Devices(slices.DeleteFunc(w.store.List(), func(d device.Device) bool { return d.ID == id })))
 }
 
 func (w world) known(cookie string) device.Device {
@@ -163,16 +197,11 @@ func (w world) noSession(why string) {
 
 func TestDeniedByDefault(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		store, err := device.Open(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := &mac{}
-		w := world{t, New(site, store, m), m, store}
+		w := build(t)
 		if w.On() {
 			t.Fatal("access must be off until the owner turns it on")
 		}
-		_, _, err = w.OpenPairing()
+		_, _, err := w.OpenPairing()
 		w.want(err, ErrOff)
 		_, _, err = w.Enter("0000000000", "lạ")
 		w.want(err, ErrDenied)
@@ -182,7 +211,7 @@ func TestDeniedByDefault(t *testing.T) {
 			_, _, err = w.Enter(code, "lạ")
 			w.want(err, ErrDenied)
 		}
-		if len(m.asks) != 0 {
+		if len(w.mac.asks) != 0 {
 			t.Fatal("a stranger could bother the owner without being invited")
 		}
 	})
@@ -203,7 +232,7 @@ func TestAllowOnce(t *testing.T) {
 			w.Fatalf("after the owner allowed it: %+v", r)
 		}
 		w.session(r.Token)
-		if !w.mac.controlled() || w.mac.name != "iPhone" || w.mac.round != 1 {
+		if !w.mac.controlled() || w.mac.name != "iPhone" || w.mac.device != "" || w.mac.round != 1 {
 			w.Fatalf("the Mac was not told: %+v", w.mac)
 		}
 		if n := len(w.store.List()); n != 0 {
@@ -222,7 +251,7 @@ func TestRememberThenReturn(t *testing.T) {
 		again, err := w.login(p, cookie)
 		w.must(err)
 		w.session(again)
-		if again == token || w.mac.name != "iPhone của anh" {
+		if again == token || w.mac.name != "iPhone của anh" || w.mac.device != w.known(cookie).ID {
 			w.Fatalf("second visit: same token %v, name %q", again == token, w.mac.name)
 		}
 	})
@@ -335,10 +364,10 @@ func TestStopDuringEnroll(t *testing.T) {
 		r := w.wait(ticket)
 		w.Access(false, 0)
 		w.Access(true, 2)
-		_, _, err := w.Enroll(ticket, passkeytest.New(site).Register(r.Challenge))
+		_, _, err := w.Enroll(w.Context(), ticket, passkeytest.New(site).Register(r.Challenge))
 		w.want(err, ErrDenied)
-		if len(w.store.List()) != 0 {
-			w.Fatal("a device was remembered after the stop")
+		if len(w.mac.keys) != 0 {
+			w.Fatal("the Mac was to remember a device after the stop")
 		}
 		w.noSession("enrolling from before the stop opened a session")
 	})
@@ -386,12 +415,7 @@ func TestStopEndsSession(t *testing.T) {
 
 // The bug in the old draft: a sign-in that finished just after the stop still opened a session.
 func TestStopAgainstManySignIns(t *testing.T) {
-	store, err := device.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := &mac{}
-	w := world{t, New(site, store, m), m, store}
+	w := build(t)
 	w.Access(true, 1)
 	p, cookie, _ := w.remember("iPhone")
 	for round := uint64(2); round < 200; round++ {
@@ -406,11 +430,11 @@ func TestStopAgainstManySignIns(t *testing.T) {
 			})
 		}
 		w.Access(false, 0)
-		if m.controlled() {
+		if w.mac.controlled() {
 			t.Fatal("controlled right after a stop")
 		}
 		all.Wait()
-		if m.controlled() {
+		if w.mac.controlled() {
 			t.Fatal("a late sign-in opened a session after the stop")
 		}
 	}
@@ -609,11 +633,11 @@ func TestForgetEndsItsSession(t *testing.T) {
 		w.Leave(token)
 		_, cookie, token := w.remember("iPhone")
 		s := w.session(token)
-		w.must(w.Forget(w.known(oldCookie).ID))
+		w.forget(w.known(oldCookie).ID)
 		if s.Context().Err() != nil {
 			w.Fatal("forgetting another device ended this session")
 		}
-		w.must(w.Forget(w.known(cookie).ID))
+		w.forget(w.known(cookie).ID)
 		if s.Context().Err() == nil {
 			w.Fatal("a forgotten device is still in control")
 		}
@@ -631,7 +655,7 @@ func TestForgetDuringFaceID(t *testing.T) {
 		d := w.known(cookie)
 		challenge, err := w.Challenge(d)
 		w.must(err)
-		w.must(w.Forget(d.ID))
+		w.forget(d.ID)
 		_, err = w.Login(d, p.Sign(challenge))
 		w.want(err, ErrDenied)
 		_, err = w.Challenge(d)
@@ -656,10 +680,12 @@ func TestNamesCannotTrickTheOwner(t *testing.T) {
 
 func TestFullListIsToldBeforePairing(t *testing.T) {
 	run(t, func(w world) {
+		var list []device.Device
 		for range 20 {
-			_, _, err := w.store.Add("cũ", []byte("k"), []byte("p"))
-			w.must(err)
+			d, _ := device.New("cũ", []byte("k"), []byte("p"))
+			list = append(list, d)
 		}
+		w.must(w.Devices(list))
 		_, _, err := w.OpenPairing()
 		w.want(err, device.ErrFull)
 	})
@@ -677,17 +703,97 @@ func TestOnlyTheApprovedPhoneCanEnroll(t *testing.T) {
 			w.Fatalf("someone else's ticket got %+v", r)
 		}
 		p := passkeytest.New(site)
-		_, _, err := w.Enroll("vé khác", p.Register(challenge))
+		_, _, err := w.Enroll(w.Context(), "vé khác", p.Register(challenge))
 		w.want(err, ErrDenied)
 		w.noSession("let in with someone else's ticket")
 
-		_, _, err = w.Enroll(ticket, p.Register([]byte("thử thách khác")))
+		_, _, err = w.Enroll(w.Context(), ticket, p.Register([]byte("thử thách khác")))
 		w.want(err, ErrDenied)
-		_, _, err = w.Enroll(ticket, p.Register(challenge))
+		_, _, err = w.Enroll(w.Context(), ticket, p.Register(challenge))
 		w.want(err, ErrDenied)
-		if n := len(w.store.List()); n != 0 {
-			w.Fatalf("%d devices remembered without a valid key", n)
+		if len(w.mac.keys) != 0 {
+			w.Fatal("the Mac was to remember a device without a valid key")
 		}
 		w.noSession("let in without a valid key")
+	})
+}
+
+func TestNobodyComesInBeforeTheMacRemembersIt(t *testing.T) {
+	run(t, func(w world) {
+		p, k, in := w.enroll("iPhone")
+		if k.id != w.mac.lastAsk(w.T) || k.device.Name != "iPhone" || len(k.device.Key) == 0 {
+			w.Fatalf("the Mac shall remember %+v", k)
+		}
+		time.Sleep(5 * time.Second)
+		if len(in) != 0 || len(w.store.List()) != 0 {
+			w.Fatal("remembered without the Mac")
+		}
+		w.noSession("let in before the Mac remembered it")
+		_, _, err := w.OpenPairing() // which would take the question away
+		w.must(err)
+		if got := <-in; got.err == nil {
+			w.Fatal("let in although the owner began anew")
+		}
+		w.want(w.Devices([]device.Device{{ID: "x"}}), device.ErrDamaged)
+		w.Kept(k.id, true)
+		w.noSession("a late answer opened a session")
+		w.ClosePairing()
+		_, err = w.Challenge(k.device)
+		w.want(err, ErrDenied)
+		_ = p
+	})
+}
+
+func TestTheMacDoesNotRememberIt(t *testing.T) {
+	for name, answer := range map[string]func(w world, k key){
+		"refused":     func(w world, k key) { w.Kept(k.id, false) },
+		"not in list": func(w world, k key) { w.Kept(k.id, true) },
+		"no answer":   func(w world, k key) { time.Sleep(30 * time.Second) },
+		"stop":        func(w world, k key) { w.Access(false, 0); w.Access(true, 2); w.Kept(k.id, true) },
+		"another list": func(w world, k key) {
+			d := k.device
+			d.Key = []byte("other")
+			w.must(w.Devices([]device.Device{d}))
+			w.Kept(k.id, true)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run(t, func(w world) {
+				_, k, in := w.enroll("iPhone")
+				w.Kept("another question", true)
+				synctest.Wait()
+				if len(in) != 0 {
+					w.Fatal("took the answer to another question")
+				}
+				answer(w, k)
+				if got := <-in; got.err == nil || got.token != "" || got.cookie != "" {
+					w.Fatalf("got %+v", got)
+				}
+				w.noSession("let in although the Mac does not remember it")
+				_, _, err := w.OpenPairing()
+				w.must(err)
+			})
+		})
+	}
+}
+
+// The Mac app holds the owner's permission to change the list until it hears the end.
+func TestTheMacHearsHowTheQuestionEnds(t *testing.T) {
+	run(t, func(w world) {
+		_, _, token := w.remember("iPhone")
+		w.Leave(token)
+		w.enroll("iPad")
+		w.ClosePairing()
+		ticket, digits := w.knock("lạ")
+		w.must(w.Answer(w.mac.lastAsk(w.T), digits, true, true))
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if r := w.wait(ticket); r.State != "denied" {
+			w.Fatalf("got %+v", r)
+		}
+		a, b, c := w.mac.asks[0], w.mac.asks[1], w.mac.asks[2]
+		if want := []string{a + " enrolls", b + " enrolls", b, c + " enrolls", c}; !slices.Equal(w.mac.closed, want) {
+			w.Fatalf("want %q, got %q", want, w.mac.closed)
+		}
 	})
 }

@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ const (
 	Denied  = "denied"
 	Allowed = "allowed" // only this time; Token is set
 	Enroll  = "enroll"  // to be remembered; the phone must create a key for Challenge
+	keeping = "keeping" // it did, and the Mac app writes it down
 )
 
 type Reply struct {
@@ -46,6 +48,10 @@ type ask struct {
 	reply      Reply
 	decided    chan struct{} // closed once reply is no longer pending
 	timer      *time.Timer
+
+	device device.Device // to be remembered
+	kept   chan struct{} // closed once that is done or given up
+	token  string        // of its first session, empty if given up
 }
 
 // OpenPairing lets one new device ask to come in, for two minutes. It is refused during a
@@ -94,7 +100,7 @@ func (g *Gate) Enter(value, name string) (ticket, match string, err error) {
 	g.code = nil
 	a := &ask{
 		id: secret(), ticket: secret(), digits: digits(matchDigits), name: clean(name),
-		reply: Reply{State: Pending}, decided: make(chan struct{}),
+		reply: Reply{State: Pending}, decided: make(chan struct{}), kept: make(chan struct{}),
 	}
 	a.timer = time.AfterFunc(pairTime, func() { g.giveUp(a) })
 	g.ask = a
@@ -125,7 +131,7 @@ func (g *Gate) Answer(id, match string, allow, keep bool) error {
 	}
 	token := secret()
 	g.decide(a, Reply{State: Allowed, Token: token})
-	g.open(token, "", a.name)
+	g.open(token, device.Device{Name: a.name})
 	return nil
 }
 
@@ -149,30 +155,61 @@ func (g *Gate) Wait(ctx context.Context, ticket string) Reply {
 	return a.reply
 }
 
-// Enroll remembers the device with the key it just created and lets it in.
-func (g *Gate) Enroll(ticket string, r passkey.Registration) (token, cookie string, err error) {
+// Enroll has the Mac app remember the device with the key it just created and lets it in.
+func (g *Gate) Enroll(ctx context.Context, ticket string, r passkey.Registration) (token, cookie string, err error) {
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	a := g.ask
 	if a == nil || a.reply.State != Enroll || !same(ticket, a.ticket) {
+		g.mu.Unlock()
 		return "", "", ErrDenied
 	}
 	keyID, key, err := g.site.Register(r, a.reply.Challenge)
-	g.cancelPairing() // the challenge works once, right or wrong
 	if err != nil {
+		g.cancelPairing() // the challenge works once, right or wrong
+		g.mu.Unlock()
 		return "", "", ErrDenied
 	}
-	d, cookie, err := g.store.Add(a.name, keyID, key)
-	if err != nil {
-		return "", "", err
+	a.timer.Stop()
+	a.reply = Reply{State: keeping}
+	a.device, cookie = device.New(a.name, keyID, key)
+	a.timer = time.AfterFunc(keepTime, func() { g.giveUp(a) })
+	g.mac.Key(a.id, a.device)
+	g.mu.Unlock()
+
+	select {
+	case <-a.kept:
+	case <-ctx.Done():
 	}
-	g.mac.Devices()
-	return g.open(secret(), d.ID, d.Name), cookie, nil
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if a.token == "" {
+		return "", "", ErrKeep
+	}
+	return a.token, cookie, nil
+}
+
+// Kept is the Mac app's answer to Key. The list with the device comes before it.
+func (g *Gate) Kept(id string, ok bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	a := g.ask
+	if a == nil || a.id != id || a.reply.State != keeping {
+		return
+	}
+	d, known := g.store.Get(a.device.ID)
+	if !ok || !known || !bytes.Equal(d.Key, a.device.Key) {
+		g.cancelPairing()
+		return
+	}
+	a.timer.Stop()
+	g.ask = nil
+	a.token = g.open(secret(), a.device)
+	close(a.kept)
 }
 
 // pairing reports whether a device is being added right now.
 func (g *Gate) pairing() bool {
-	return g.code != nil || g.ask != nil && (g.ask.reply.State == Pending || g.ask.reply.State == Enroll)
+	return g.code != nil || g.ask != nil && g.ask.reply.State != Allowed
 }
 
 func (g *Gate) cancelPairing() {
@@ -182,7 +219,11 @@ func (g *Gate) cancelPairing() {
 	}
 	if a := g.ask; a != nil {
 		g.ask = nil
+		if state := a.reply.State; state == Enroll || state == keeping {
+			g.mac.Close(a.id, false)
+		}
 		g.decide(a, Reply{State: Denied})
+		close(a.kept)
 	}
 }
 
@@ -202,7 +243,7 @@ func (g *Gate) decide(a *ask, r Reply) {
 	}
 	a.reply = r
 	close(a.decided)
-	g.mac.Close(a.id)
+	g.mac.Close(a.id, r.State == Enroll)
 }
 
 func digits(n int) string {

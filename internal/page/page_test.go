@@ -19,14 +19,25 @@ import (
 var site = passkey.Site{Origin: "http://localhost:8787", ID: "localhost"}
 
 type mac struct {
-	mu  sync.Mutex
-	ask string
+	mu   sync.Mutex
+	ask  string
+	gate *gate.Gate
+	list []device.Device
+	full bool // it does not remember any more devices
 }
 
-func (m *mac) Ask(id, _ string)             { m.mu.Lock(); m.ask = id; m.mu.Unlock() }
-func (m *mac) Close(string)                 {}
-func (m *mac) Session(uint64, bool, string) {}
-func (m *mac) Devices()                     {}
+func (m *mac) Ask(id, _ string)                    { m.mu.Lock(); m.ask = id; m.mu.Unlock() }
+func (m *mac) Close(string, bool)                  {}
+func (m *mac) Session(uint64, bool, device.Device) {}
+func (m *mac) Key(id string, d device.Device) {
+	go func() {
+		if !m.full {
+			m.list = append(m.list, d)
+			m.gate.Devices(m.list)
+		}
+		m.gate.Kept(id, !m.full)
+	}()
+}
 
 type world struct {
 	*testing.T
@@ -38,12 +49,9 @@ type world struct {
 
 func open(t *testing.T) *world {
 	t.Helper()
-	store, err := device.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
 	w := &world{T: t, mac: &mac{}, from: "203.0.113.9:4000"}
-	w.gate = gate.New(site, store, w.mac)
+	w.gate = gate.New(site, w.mac)
+	w.mac.gate = w.gate
 	connect := func(_ *gate.Session, offer string) (string, error) { return "answer to " + offer, nil }
 	w.Handler = New(w.gate, site, connect, func(r *http.Request) string { return limit.Source(r.RemoteAddr) })
 	return w
@@ -101,8 +109,8 @@ func bytes(w *world, v any) []byte {
 	return b
 }
 
-// remember adds a phone the way a person does and returns its cookie.
-func (w *world) remember(phone *passkeytest.Phone) (cookie string, h http.Header) {
+// enroll adds a phone the way a person does.
+func (w *world) enroll(phone *passkeytest.Phone) (status int, out map[string]any, h http.Header) {
 	w.Helper()
 	code, _, err := w.gate.OpenPairing()
 	if err != nil {
@@ -115,16 +123,32 @@ func (w *world) remember(phone *passkeytest.Phone) (cookie string, h http.Header
 	}
 	_, reply, _ := w.call("/api/wait", map[string]any{"ticket": ticket})
 	made := phone.Register(bytes(w, reply["challenge"]))
-	status, out, h := w.call("/api/enroll", struct {
+	return w.call("/api/enroll", struct {
 		Ticket any `json:"ticket"`
 		passkey.Registration
 	}{ticket, made})
+}
+
+// remember returns the cookie of a phone that was added.
+func (w *world) remember(phone *passkeytest.Phone) (cookie string, h http.Header) {
+	w.Helper()
+	status, out, h := w.enroll(phone)
 	if status != 200 || out["token"] == nil {
 		w.Fatalf("enroll: %d %v", status, out)
 	}
 	w.gate.Leave(out["token"].(string))
 	line := h.Get("Set-Cookie")
 	return line[:strings.Index(line, ";")], h
+}
+
+func TestNoCookieWhenTheMacDoesNotRemember(t *testing.T) {
+	w := open(t)
+	w.gate.Access(true, 1)
+	w.mac.full = true
+	status, out, h := w.enroll(passkeytest.New(site))
+	if status != 500 || out["error"] != "failed" || out["token"] != nil || h.Get("Set-Cookie") != "" {
+		t.Fatalf("got %d %v %q", status, out, h.Get("Set-Cookie"))
+	}
 }
 
 func (w *world) login(phone *passkeytest.Phone, cookie string) (status int, out map[string]any, h http.Header) {
