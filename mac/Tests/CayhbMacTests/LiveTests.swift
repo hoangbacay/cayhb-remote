@@ -584,6 +584,33 @@ final class LiveTests: XCTestCase {
         XCTAssertLessThan(gap, 0.6)
     }
 
+    // TEMP
+    func testMeasureTheStart() {
+        for turn in 0..<8 {
+            let times = Shared<[Double]>([])
+            let show: (VideoFrame) -> Void = { _ in times.change { $0.append(ProcessInfo.processInfo.systemUptime) } }
+            let alone = Screen()
+            let all = turn % 2 == 0
+            if all { mac.connect(show: show, stopped: {}); mac.begin(); mac.encode(kbps: 8000) }
+            else { alone.connect(show: show, stopped: {}); alone.begin(); alone.bitrate(8000) }
+            let begun = ProcessInfo.processInfo.systemUptime
+            pump(30) { !times.value.isEmpty }
+            let start = ProcessInfo.processInfo.systemUptime
+            var toggles: [Double] = []
+            while ProcessInfo.processInfo.systemUptime < start + 5 {
+                pad.shade.toggle()
+                toggles.append(ProcessInfo.processInfo.systemUptime)
+                pump(0.005)
+            }
+            let got = times.value.filter { $0 >= start }
+            func each(_ list: [Double]) -> [Int] { (0..<5).map { second in list.filter { Int($0 - start) == second }.count } }
+            func gap(_ list: [Double]) -> Int { Int((zip(list, list.dropFirst()).map { $1 - $0 }.max() ?? 0) * 1000) }
+            print("MEASURE \(all ? "all" : "screen alone"): first after \(Int((start - begun) * 1000)) ms, pictures \(each(got)) gap \(gap([start] + got)), changes \(each(toggles)) gap \(gap(toggles))")
+            if all { mac.end() } else { alone.end() }
+            pump(1.5)
+        }
+    }
+
     /// The kind that the system ignores on battery.
     func testStaysReachableOnlyWhenToldTo() {
         XCTAssertFalse(keeps(kIOPMAssertionTypePreventSystemSleep))

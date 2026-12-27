@@ -1,4 +1,4 @@
-# TEMP: one measurement, with the right name.
+# TEMP: why do pictures start slowly?
 name: temp
 on:
   push:
@@ -6,17 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
-  front:
+  start:
     runs-on: macos-15-intel
     timeout-minutes: 15
     env:
       CAYHB_LIVE: 1
-      SHOTS: 1
     steps:
       - run: |
           git init -q .
           git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
-          ls -d "$RUNNER_TOOL_CACHE"/go/*/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-      - run: mac/build.sh 2>&1 | tail -3
-      - run: node measure/front.mjs
+      - run: swift build --package-path mac --build-tests 2>&1 | tail -3
+      - run: swift test --package-path mac --skip-build --filter 'LiveTests/(testMeasureTheStart|testFollowsMovement)' 2>&1 | grep -E "MEASURE|pictures|error|Executed"
