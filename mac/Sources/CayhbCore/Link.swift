@@ -19,6 +19,7 @@ public struct Message: Codable, Equatable {
     public var allow, keep: Bool?
     public var x, y: Double?
     public var png: Data? // the pointer as this Mac draws it
+    public var device: Device?
     public var devices: [Device]?
     public var input: Input?
 
@@ -26,19 +27,13 @@ public struct Message: Codable, Equatable {
         _ t: String, on: Bool? = nil, round: UInt64? = nil, id: String? = nil, name: String? = nil, code: String? = nil,
         seconds: Int? = nil, digits: String? = nil, allow: Bool? = nil, keep: Bool? = nil, kbps: Int? = nil,
         x: Double? = nil, y: Double? = nil, w: Int? = nil, h: Int? = nil, png: Data? = nil, error: String? = nil,
-        devices: [Device]? = nil, input: Input? = nil
+        device: Device? = nil, devices: [Device]? = nil, input: Input? = nil
     ) {
         (self.t, self.on, self.round, self.id, self.name, self.code) = (t, on, round, id, name, code)
         (self.seconds, self.digits, self.allow, self.keep, self.kbps) = (seconds, digits, allow, keep, kbps)
         (self.x, self.y, self.w, self.h, self.png, self.error) = (x, y, w, h, png, error)
-        (self.devices, self.input) = (devices, input)
+        (self.device, self.devices, self.input) = (device, devices, input)
     }
-}
-
-/// A remembered device. Times are Unix seconds.
-public struct Device: Codable, Equatable {
-    public var id, name: String
-    public var added, seen: Int64
 }
 
 /// One action on the phone. Positions are fractions of the screen.

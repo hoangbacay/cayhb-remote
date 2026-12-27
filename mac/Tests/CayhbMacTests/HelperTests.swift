@@ -7,7 +7,7 @@ final class HelperTests: XCTestCase {
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("cayhb-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder.appendingPathComponent("own"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
@@ -18,7 +18,7 @@ final class HelperTests: XCTestCase {
         let (program, seal) = try built()
         let (codes, ready, lost) = (expectation(description: "code"), expectation(description: "ready"), expectation(description: "lost"))
         let helper = Helper()
-        try helper.run(program: program, seal: seal, folder: folder.appendingPathComponent("own"), receive: { message in
+        try helper.run(program: program, seal: seal, receive: { message in
             if message.t == "ready" { ready.fulfill() }
             if message.t == "pair-code", message.code?.count == 10 { codes.fulfill() }
         }, lost: { lost.fulfill() })
@@ -42,8 +42,7 @@ final class HelperTests: XCTestCase {
 
     func testAnotherProgramIsNotHeard() throws {
         let (_, seal) = try built()
-        let (source, own) = (folder.appendingPathComponent("other.c"), folder.appendingPathComponent("own"))
-        let other = own.appendingPathComponent("other")
+        let (source, other) = (folder.appendingPathComponent("other.c"), folder.appendingPathComponent("other"))
         // It is signed and says what the network part says first.
         try #"""
             #include <stdio.h>
@@ -53,12 +52,12 @@ final class HelperTests: XCTestCase {
         _ = try run("/usr/bin/cc", ["-o", other.path, source.path])
         _ = try run("/usr/bin/codesign", ["--force", "--sign", "-", other.path])
 
-        XCTAssertThrowsError(try Helper().run(program: other, seal: seal, folder: own, receive: { _ in }, lost: {}))
+        XCTAssertThrowsError(try Helper().run(program: other, seal: seal, receive: { _ in }, lost: {}))
         for (seal, heard) in [(seal, false), (try Seal(hash: hash(of: other)), true)] {
             // As if it had taken the place of the real one just after the look at the file.
             let end = expectation(description: "heard: \(heard)")
             end.assertForOverFulfill = false
-            try Helper().start(program: other, seal: seal, folder: own, receive: { message in
+            try Helper().start(program: other, seal: seal, receive: { message in
                 XCTAssertTrue(heard && message.t == "ready")
                 end.fulfill()
             }, lost: { if !heard { end.fulfill() } })
@@ -87,15 +86,14 @@ final class HelperTests: XCTestCase {
     }
 
     func testTheBoxRefusesEverythingElse() throws {
-        let own = folder.appendingPathComponent("own/file").path
-        let other = folder.appendingPathComponent("other").path
-        for path in [own, other] { try "secret".write(toFile: path, atomically: true, encoding: .utf8) }
+        let file = folder.appendingPathComponent("file").path
+        try "secret".write(toFile: file, atomically: true, encoding: .utf8)
 
-        XCTAssertEqual(try box("/bin/cat", own), "secret", "the box is broken, so this shows nothing")
+        XCTAssertEqual(try box("/bin/echo", "secret"), "secret\n", "the box is broken, so this shows nothing")
         for (program, arguments) in [
-            ("/bin/cat", [other]),
+            ("/bin/cat", [file]),
             ("/bin/ls", [NSHomeDirectory()]),
-            ("/bin/sh", ["-c", "/bin/cat \(own)"]), // another program
+            ("/bin/sh", ["-c", "/bin/echo secret"]), // another program
             ("/usr/bin/curl", ["-s", "http://captive.apple.com"]),
         ] {
             XCTAssertNotEqual(try run(program, arguments), "", "\(program) does nothing here, so this shows nothing")
@@ -103,7 +101,7 @@ final class HelperTests: XCTestCase {
         }
 
         // It inherits what the owner allowed this app to do, such as seeing the screen.
-        let (free, boxed) = (folder.appendingPathComponent("own/free.png").path, folder.appendingPathComponent("own/boxed.png").path)
+        let (free, boxed) = (folder.appendingPathComponent("free.png").path, folder.appendingPathComponent("boxed.png").path)
         _ = try run("/usr/sbin/screencapture", ["-x", free])
         _ = try box("/usr/sbin/screencapture", ["-x", boxed])
         if !FileManager.default.fileExists(atPath: free) { print("this Mac does not allow pictures of the screen at all") }
@@ -114,7 +112,7 @@ final class HelperTests: XCTestCase {
 
     /// What the program writes when it runs in the box of the network part.
     private func box(_ program: String, _ arguments: [String]) throws -> String {
-        try run("/usr/bin/sandbox-exec", Helper.box(program: program, folder: folder.appendingPathComponent("own").path) + arguments)
+        try run("/usr/bin/sandbox-exec", Helper.box(program: program) + arguments)
     }
 
     private func run(_ program: String, _ arguments: [String]) throws -> String {

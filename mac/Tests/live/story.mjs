@@ -4,23 +4,31 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, rmSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { BACKSPACE, begin, end, ENTER, Field, hand, LEFT, pause, root, Safari, sentences, shot, site, start, temporary, until } from './tools.mjs'
+import { appendFileSync, cpSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import { dirname, join } from 'node:path'
+import { BACKSPACE, begin, end, ENTER, Field, hand, LEFT, owner, pause, Phone, root, Safari, sentences, shot, site, start, temporary, until } from './tools.mjs'
 
 let app, field
 const safari = new Safari()
 
-const gone = () => until('nothing answers', () => fetch(site).then(() => false, () => true))
-const folder = join(homedir(), 'Library/Application Support/cayhb-remote')
+const answers = () => new Promise(done => {
+  const socket = connect(8787, '127.0.0.1', () => done(true)).on('error', () => done(false))
+  socket.on('connect', () => socket.destroy())
+})
+const gone = () => until('nothing answers', async () => !await answers())
+const list = `/Library/Application Support/cayhb-remote/${process.getuid()}.json` // of the remembered devices
+
+function code() {
+  hand('menu', app.pid, 'Thêm thiết bị…')
+  return until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0].replaceAll(' ', ''))
+}
 
 // Safari enters the code from the Mac. Returns the six digits that the owner is asked for then.
 async function ask() {
-  hand('menu', app.pid, 'Thêm thiết bị…')
-  const code = await until('the code', () => hand('texts', app.pid).match(/^\d{3} \d{3} \d{4}$/m)?.[0])
+  const shown = await code()
   shot('ma')
-  await safari.enter(code)
+  await safari.enter(shown)
   await until('the question', () => hand('texts', app.pid).includes('“PC” muốn điều khiển máy này'))
   return safari.digits()
 }
@@ -48,12 +56,19 @@ test('tắt sẵn, bật và thêm thiết bị từ menu, sai số thì chưa v
   const digits = await ask()
   hand('type', digits === '000000' ? '111111' : '000000')
   hand('press', app.pid, 'Chỉ lần này')
+  hand('password') // the owner changes their mind
+  await until('the question again', () => hand('texts', app.pid).includes('Gõ 6 số đang hiện'))
+  assert.equal(await safari.heading(), 'Gõ 6 số này trên MacBook')
+  hand('press', app.pid, 'Chỉ lần này')
+  shot('mat-khau')
+  hand('password', ...owner)
   await until('the refusal', () => hand('texts', app.pid).includes('Số chưa đúng'))
   shot('duyet')
   assert.equal(await safari.heading(), 'Gõ 6 số này trên MacBook')
   hand('type', digits)
-  hand('press', app.pid, 'Chỉ lần này')
+  hand('press', app.pid, 'Chỉ lần này') // macOS has seen the password already
   await safari.controls()
+  assert.ok(!existsSync(list), 'remembered although it was for once')
 })
 
 test('Safari thấy đúng màn hình của Mac', async () => {
@@ -241,11 +256,52 @@ test('nút Dừng trên Mac cắt hình và chữ ngay', async () => {
   assert.equal(field.text, before)
 })
 
+// Safari on this Mac has no Touch ID to make a key with, so a device of our own comes in here.
+test('nhớ và xóa thiết bị đều cần mật khẩu của Mac, không chương trình nào khác sửa được danh sách', async () => {
+  const phone = new Phone()
+  hand('menu', app.pid, 'Bật điều khiển từ xa')
+  const { ticket, digits } = await phone.call('code', { code: await code(), name: 'iPhone thử' })
+  await until('the question', () => hand('texts', app.pid).includes('“iPhone thử” muốn điều khiển máy này'))
+  hand('type', digits)
+  hand('press', app.pid, 'Nhớ thiết bị này')
+  hand('password', ...owner)
+  const { state, challenge } = await phone.call('wait', { ticket })
+  assert.equal(state, 'enroll')
+  assert.ok(!existsSync(list), 'there is a list before the device has a key')
+  const { token } = await phone.call('enroll', { ticket, ...phone.register(challenge) })
+  const names = () => JSON.parse(readFileSync(list)).map(d => d.name)
+  assert.deepEqual(names(), ['iPhone thử'])
+  assert.match(hand('texts', app.pid), /“iPhone thử” đang điều khiển máy này/)
+
+  const { uid, mode } = statSync(list)
+  assert.deepEqual([uid, mode & 0o777], [0, 0o600])
+  assert.throws(() => appendFileSync(list, 'x'), /EACCES/)
+  assert.throws(() => rmSync(list), /EACCES/)
+  assert.throws(() => writeFileSync(join(dirname(list), 'new'), ''), /EACCES/)
+  assert.throws(() => renameSync(dirname(list), `${dirname(list)}-old`), /EACCES/)
+
+  await phone.call('leave', { token })
+  hand('menu', app.pid, 'Thoát')
+  await app.ended
+  await gone()
+  app = await start()
+  assert.deepEqual(await phone.call('hello', {}), { state: 'off', name: 'iPhone thử' })
+
+  hand('menu', app.pid, 'Xóa thiết bị này…')
+  shot('xoa')
+  hand('password') // the owner changes their mind
+  await pause(500)
+  assert.deepEqual(names(), ['iPhone thử'])
+  hand('menu', app.pid, 'Xóa thiết bị này…')
+  hand('password', ...owner)
+  await until('the device is forgotten', async () => (await phone.call('hello', {})).state === 'stranger')
+  assert.deepEqual(names(), [])
+})
+
 test('thoát ứng dụng, hay ứng dụng bị tắt ngang, thì phần mạng cũng hết', async () => {
   hand('menu', app.pid, 'Thoát')
   assert.equal(await app.ended, 0)
   await gone()
-  assert.ok(existsSync(folder))
 
   app = await start()
   app.kill('SIGKILL')
@@ -257,7 +313,6 @@ test('thoát ứng dụng, hay ứng dụng bị tắt ngang, thì phần mạng
 test('chương trình lạ nằm ở chỗ của phần mạng thì không được chạy', async () => {
   app.kill('SIGKILL')
   await gone()
-  const mark = join(folder, 'stranger')
   const built = join(root, 'build/cayhb-remote.app')
   const [bundle, other] = ['cayhb-remote.app', 'other.app'].map(name => join(temporary, name))
   const put = (from, to) => {
@@ -265,13 +320,12 @@ test('chương trình lạ nằm ở chỗ của phần mạng thì không đư�
     cpSync(from, to, { recursive: true })
   }
   const refuses = async (stranger, atTheStart = () => {}) => {
-    rmSync(mark, { force: true })
     app = spawn(join(bundle, 'Contents/MacOS/cayhb-remote'), { stdio: 'inherit' })
     app.kill('SIGSTOP')
     atTheStart()
     app.kill('SIGCONT')
     await pause(5000)
-    const ran = existsSync(mark)
+    const ran = await answers()
     if (!ran) hand('menu', app.pid, 'Tệp của ứng dụng đã bị thay đổi nên không chạy. Dựng lại rồi mở.')
     app.kill('SIGKILL')
     assert.ok(!ran, `the app ran ${stranger}`)
@@ -280,8 +334,20 @@ test('chương trình lạ nằm ở chỗ của phần mạng thì không đư�
   put(built, bundle)
   const program = join(bundle, 'Contents/MacOS/cayhb-helper')
   execFileSync('cc', ['-x', 'c', '-', '-o', program], {
-    input: `#include <stdio.h>\n#include <unistd.h>\nint main(void) { fclose(fopen("${mark}", "w")); pause(); }\n`,
+    input: `
+      #include <arpa/inet.h>
+      #include <unistd.h>
+      int main(void) { // it may do that also in the box of the network part
+        struct sockaddr_in here = { .sin_family = AF_INET, .sin_port = htons(8787), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+        int s = socket(AF_INET, SOCK_STREAM, 0);
+        if (bind(s, (struct sockaddr *)&here, sizeof here) || listen(s, 1)) return 1;
+        pause();
+      }`,
   })
+  const free = spawn(program)
+  await until('the stranger works, or this shows nothing', answers)
+  free.kill()
+  await gone()
   execFileSync('codesign', ['--force', '--sign', '-', program], { stdio: 'ignore' })
   await refuses('a stranger')
 

@@ -14,6 +14,7 @@ final class PairingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private lazy var refuse = NSButton(title: "Từ chối", target: self, action: #selector(close))
     private lazy var renew = NSButton(title: "Lấy mã mới", target: self, action: #selector(newCode))
     private var shown = Control.Pairing.none
+    private var asked = ("", 0) // the question that the digits are for, and the wrong tries
     private var timer: Timer?
     private var end = 0.0 // of the code
 
@@ -53,6 +54,7 @@ final class PairingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         shown = pairing
         timer?.invalidate()
         for view in [code, digits, remember, once, renew] { view.isHidden = true }
+        digits.isEnabled = true
         note.textColor = .secondaryLabelColor
         refuse.title = "Đóng"
         switch pairing {
@@ -75,10 +77,18 @@ final class PairingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
                 ? "Số chưa đúng. Xem lại 6 số trên thiết bị đó."
                 : "Gõ 6 số đang hiện trên thiết bị đó. Chỉ cho phép nếu bạn đang cầm nó trong tay."
             if wrong > 0 { note.textColor = .systemRed }
-            digits.stringValue = ""
+            if asked != (id, wrong) { digits.stringValue = "" } // otherwise the owner gave no password
+            asked = (id, wrong)
             checkDigits()
+        case .password(_, let name):
+            digits.isHidden = false
+            digits.isEnabled = false
+            refuse.title = "Từ chối"
+            heading.stringValue = "“\(name)” muốn điều khiển máy này"
+            note.stringValue = "Nhập mật khẩu của máy này trong cửa sổ của macOS."
+            return // that window is in front
         case .failed(let reason):
-            heading.stringValue = "Chưa thêm được thiết bị"
+            heading.stringValue = reason == "forget" ? "Chưa xóa được thiết bị" : "Chưa thêm được thiết bị"
             note.stringValue = Self.explain(reason)
         }
         window.setContentSize(window.contentView?.fittingSize ?? .zero)
@@ -93,6 +103,7 @@ final class PairingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         case "full": return "Đã nhớ tối đa số thiết bị. Xóa bớt một thiết bị rồi thử lại."
         case "busy": return "Đang có thiết bị điều khiển máy này. Dừng lại rồi thử."
         case "off": return "Điều khiển từ xa đang tắt."
+        case "keep", "forget": return "Máy này không ghi được danh sách thiết bị. Thử lại sau ít phút."
         default: return "Có lỗi khi tạo mã. Thử lại sau ít phút."
         }
     }

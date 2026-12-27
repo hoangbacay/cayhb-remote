@@ -10,6 +10,7 @@ final class Menu: NSObject, NSMenuDelegate {
     enum Trouble: String {
         case stopped = "Phần mạng không chạy. Thoát rồi mở lại ứng dụng."
         case changed = "Tệp của ứng dụng đã bị thay đổi nên không chạy. Dựng lại rồi mở."
+        case list = "Danh sách thiết bị bị hỏng nên không chạy. Xem cách sửa trong README."
     }
     var trouble: Trouble? { didSet { refresh() } }
 
@@ -84,7 +85,8 @@ final class Menu: NSObject, NSMenuDelegate {
             entry.isEnabled = true
             entry.submenu = NSMenu()
             entry.submenu?.autoenablesItems = false
-            entry.submenu?.addItem(line("Vào lần cuối \(Self.day(device.seen))"))
+            let last = Visits.last(device.id).map { "Vào lần cuối \(Self.day($0))" }
+            entry.submenu?.addItem(line(last ?? "Thêm \(Self.day(Date(timeIntervalSince1970: TimeInterval(device.added))))"))
             let forget = choice("Xóa thiết bị này…", #selector(forget(_:)))
             forget.representedObject = device
             forget.isEnabled = control.state == .off || control.state == .waiting
@@ -94,12 +96,12 @@ final class Menu: NSObject, NSMenuDelegate {
         return item
     }
 
-    private static func day(_ seconds: Int64) -> String {
+    private static func day(_ date: Date) -> String {
         let format = DateFormatter()
         format.locale = Locale(identifier: "vi_VN")
         format.dateStyle = .short
         format.timeStyle = .short
-        return format.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))
+        return format.string(from: date)
     }
 
     private func line(_ title: String) -> NSMenuItem {
@@ -132,12 +134,7 @@ final class Menu: NSObject, NSMenuDelegate {
 
     @objc private func forget(_ sender: NSMenuItem) {
         guard let device = sender.representedObject as? Device else { return }
-        let alert = NSAlert()
-        alert.messageText = "Xóa “\(device.name)”?"
-        alert.informativeText = "Thiết bị này sẽ không vào được nữa, trừ khi được duyệt lại trên máy này."
-        alert.addButton(withTitle: "Xóa").hasDestructiveAction = true
-        alert.addButton(withTitle: "Giữ lại")
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { control.forget(device.id) }
+        control.forget(device.id)
     }
 }

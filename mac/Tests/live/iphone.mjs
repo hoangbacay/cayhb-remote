@@ -9,7 +9,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
-import { begin, end, Field, root, sentences, shot, start, temporary, tool, until } from './tools.mjs'
+import { begin, end, Field, owner, root, sentences, shot, start, temporary, tool, until } from './tools.mjs'
 
 const iphone = process.env.CAYHB_IPHONE // the number of a simulator
 const address = 'https://localhost:8443'
@@ -87,6 +87,7 @@ async function answer(digits, button) {
   await until('the question', async () => (await hand('texts', app.pid)).includes('muốn điều khiển máy này'))
   await hand('type', digits.replace(' ', ''))
   await hand('press', app.pid, button)
+  await hand('password', ...owner)
 }
 const does = {
   async shot(name) {

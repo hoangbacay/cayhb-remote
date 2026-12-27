@@ -30,9 +30,43 @@ private final class FakeMachine: Machine {
     func keyFrame() { note("key frame") }
 }
 
+/// Stands for the window in which macOS asks for the password, and for the list behind it.
+private final class FakeVault: Vault {
+    private(set) var questions: [String] = []
+    private(set) var kept: [[Device]] = []
+    private(set) var open = 0 // permits that nobody has dropped yet
+    var works = true
+    private var then: ((Permit?) -> Void)?
+
+    func unlock(_ reason: String, then: @escaping (Permit?) -> Void) {
+        questions.append(reason)
+        self.then = then
+    }
+    func password(right: Bool) {
+        if right { open += 1 }
+        then?(right ? Opened(vault: self) : nil)
+        then = nil
+    }
+
+    private struct Opened: Permit {
+        let vault: FakeVault
+        func keep(_ devices: [Device]) -> Bool {
+            if vault.works { vault.kept.append(devices) }
+            return vault.works
+        }
+        func drop() { vault.open -= 1 }
+    }
+}
+
+private func device(_ id: String, _ name: String) -> Device {
+    Device(id: id, name: name, keyId: Data([1]), key: Data([2]), cookieHash: Data(count: 32), added: 1)
+}
+
 final class ControlTests: XCTestCase {
     private var machine = FakeMachine()
+    private var vault = FakeVault()
     private var sent: [Message] = []
+    private var round: UInt64 = 0 // the last one
     private var pictures: [VideoFrame] = []
     private var time = 100.0
     private var rested = 0.0
@@ -41,6 +75,7 @@ final class ControlTests: XCTestCase {
 
     override func setUp() {
         machine = FakeMachine()
+        vault = FakeVault()
         sent = []
         pictures = []
         rested = 0
@@ -50,9 +85,13 @@ final class ControlTests: XCTestCase {
             rested += $0
             onRest?()
         }
-        control = Control(machine: machine, now: { [unowned self] in time }, rest: rest, send: { [unowned self] in sent.append($0) }, show: { [unowned self] in pictures.append($0); return true })
+        control = Control(machine: machine, vault: vault, now: { [unowned self] in time }, rest: rest, send: { [unowned self] in note($0) }, show: { [unowned self] in pictures.append($0); return true })
     }
 
+    private func note(_ m: Message) {
+        sent.append(m)
+        round = m.round ?? round
+    }
     private func receive(_ messages: Message...) {
         for m in messages { control.receive(m) }
         control.settle()
@@ -64,7 +103,7 @@ final class ControlTests: XCTestCase {
     /// Turns access on and lets a phone in.
     private func openSession() {
         control.turnOn()
-        receive(Message("session", on: true, round: sent.last!.round!, name: "iPhone"))
+        receive(Message("session", on: true, round: round, name: "iPhone"))
         XCTAssertEqual(control.state, .controlled(by: "iPhone"))
         XCTAssertEqual(machine.take(), ["begin"])
         sent = []
@@ -277,7 +316,7 @@ final class ControlTests: XCTestCase {
     }
 
     func testADroppedPictureAsksForAWholeOne() {
-        control = Control(machine: machine, now: { 0 }, send: { [unowned self] in sent.append($0) }, show: { _ in false })
+        control = Control(machine: machine, vault: vault, now: { 0 }, send: { [unowned self] in note($0) }, show: { _ in false })
         openSession()
         control.picture(VideoFrame(key: false, micros: 1, data: Data([1])))
         XCTAssertEqual(machine.take(), ["key frame"])
@@ -374,6 +413,26 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(control.state, .controlled(by: "iPad"))
     }
 
+    private func password(right: Bool = true) {
+        vault.password(right: right)
+        control.settle()
+    }
+    /// A phone knew the code and waits for the owner.
+    private func phoneAsks(_ id: String = "q1", _ name: String = "iPhone") {
+        if control.state == .off { control.turnOn() }
+        control.addDevice()
+        receive(Message("pair-ask", id: id, name: name))
+        sent = []
+    }
+    /// The owner has allowed that it is remembered, and it is making its key.
+    private func phoneMakesAKey() {
+        phoneAsks()
+        control.answer(digits: "123456", keep: true)
+        password()
+        receive(Message("pair-done", id: "q1", allow: true))
+        sent = []
+    }
+
     func testAddingADevice() {
         control.addDevice()
         XCTAssertEqual(control.pairing, .none, "access is off")
@@ -384,19 +443,131 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(control.pairing, .code("0123456789", until: 220))
         receive(Message("pair-ask", id: "q1", name: "iPhone"))
         XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 0))
+        sent = []
         control.answer(digits: "000000", keep: true)
-        XCTAssertEqual(sent.last, Message("pair-answer", id: "q1", digits: "000000", allow: true, keep: true))
+        control.settle()
+        XCTAssertEqual(control.pairing, .password(id: "q1", name: "iPhone"))
+        XCTAssertEqual(sent, [], "nobody comes in before the password")
+        password()
+        XCTAssertEqual(sent, [Message("pair-answer", id: "q1", digits: "000000", allow: true, keep: true)])
         receive(Message("pair-wrong", id: "q0"))
         XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 0), "about an older question")
         receive(Message("pair-wrong", id: "q1"))
         XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 1))
+        control.answer(digits: "000001", keep: true)
+        XCTAssertEqual(sent.last?.digits, "000001", "the password was right already")
         receive(Message("pair-wrong", id: "q1"))
         XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 2), "the window has to notice")
+        control.answer(digits: "123456", keep: true)
         receive(Message("pair-done", id: "q0"))
         XCTAssertNotEqual(control.pairing, .none)
-        control.refuse()
-        XCTAssertEqual(sent.last, Message("pair-answer", id: "q1"))
+        receive(Message("pair-done", id: "q1", allow: true))
         XCTAssertEqual(control.pairing, .none)
+        XCTAssertEqual(vault.kept, [], "it has no key yet")
+        sent = []
+        receive(Message("pair-key", id: "q1", device: device("d1", "iPhone")))
+        XCTAssertEqual(vault.kept, [[device("d1", "iPhone")]])
+        XCTAssertEqual(sent, [Message("devices", devices: vault.kept[0]), Message("pair-kept", id: "q1", allow: true)])
+        XCTAssertEqual(control.devices, vault.kept[0])
+        XCTAssertEqual(vault.questions, ["Nhập mật khẩu máy này để nhớ “iPhone”."])
+        XCTAssertEqual(vault.open, 0)
+    }
+
+    func testAllowingOnceNeedsThePasswordToo() {
+        phoneAsks()
+        control.answer(digits: "123456", keep: false)
+        XCTAssertEqual(vault.questions, ["Nhập mật khẩu máy này để cho “iPhone” vào một lần."])
+        password()
+        XCTAssertEqual(sent, [Message("pair-answer", id: "q1", digits: "123456", allow: true, keep: false)])
+        XCTAssertEqual(vault.open, 1)
+        receive(Message("pair-wrong", id: "q1"))
+        control.answer(digits: "123456", keep: true)
+        XCTAssertEqual(vault.questions.count, 2, "the password was for less")
+        password(right: false)
+        XCTAssertEqual(sent.count, 1)
+        control.answer(digits: "123456", keep: false)
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(vault.questions.count, 2, "but still for this")
+        receive(Message("pair-done", id: "q1"))
+        XCTAssertEqual(vault.open, 0)
+        receive(Message("pair-key", id: "q1", device: device("d1", "iPhone")))
+        XCTAssertEqual(vault.kept, [])
+    }
+
+    func testWithoutThePasswordTheQuestionStays() {
+        phoneAsks()
+        receive(Message("pair-wrong", id: "q1"))
+        control.answer(digits: "123456", keep: true)
+        control.answer(digits: "123456", keep: true) // a second click
+        XCTAssertEqual(vault.questions.count, 1)
+        password(right: false)
+        XCTAssertEqual(control.pairing, .ask(id: "q1", name: "iPhone", wrong: 1))
+        XCTAssertEqual(sent, [])
+        control.refuse()
+        XCTAssertEqual(sent, [Message("pair-answer", id: "q1")])
+        XCTAssertEqual(control.pairing, .none)
+    }
+
+    /// The window of macOS stays open whatever happens meanwhile.
+    func testAPasswordThatComesTooLateLetsNobodyIn() {
+        let meanwhile: [() -> Void] = [
+            { self.control.stop() },
+            { self.control.stop(); self.control.turnOn() },
+            { self.control.lost() },
+            { self.control.refuse() },
+            { self.receive(Message("pair-done", id: "q1")) },
+            { self.receive(Message("pair-ask", id: "q2", name: "iPhone")) },
+            { self.receive(Message("session", on: true, round: self.round, name: "x")) },
+        ]
+        for (i, happens) in meanwhile.enumerated() {
+            setUp()
+            phoneAsks()
+            control.answer(digits: "123456", keep: true)
+            happens()
+            password()
+            XCTAssertFalse(sent.contains { $0.t == "pair-answer" && $0.allow == true }, "\(i)")
+            XCTAssertEqual(vault.open, 0, "\(i)")
+            if case .password = control.pairing { XCTFail("\(i): the window waits for ever") }
+        }
+    }
+
+    func testRemembersOnlyWhatTheOwnerAllowed() {
+        let phone = device("d1", "iPhone")
+        var broken = phone, strange = phone
+        broken.cookieHash = Data([1])
+        strange.name = "khác"
+        let cases: [(String, () -> Void, Message)] = [
+            ("no question", { self.control.turnOn() }, Message("pair-key", id: "q1", device: phone)),
+            ("no answer", { self.phoneAsks() }, Message("pair-key", id: "q1", device: phone)),
+            ("another question", phoneMakesAKey, Message("pair-key", id: "q2", device: phone)),
+            ("another name", phoneMakesAKey, Message("pair-key", id: "q1", device: strange)),
+            ("no key", phoneMakesAKey, Message("pair-key", id: "q1")),
+            ("half a device", phoneMakesAKey, Message("pair-key", id: "q1", device: broken)),
+            ("too late", { self.phoneMakesAKey(); self.time += 200 }, Message("pair-key", id: "q1", device: phone)),
+            ("given up", { self.phoneMakesAKey(); self.receive(Message("pair-done", id: "q1")) }, Message("pair-key", id: "q1", device: phone)),
+            ("stopped", { self.phoneMakesAKey(); self.control.stop() }, Message("pair-key", id: "q1", device: phone)),
+            ("known", { self.control.start(devices: [phone]); self.phoneMakesAKey() }, Message("pair-key", id: "q1", device: phone)),
+            ("full", { self.control.start(devices: (0..<20).map { device("x\($0)", "x") }); self.phoneMakesAKey() }, Message("pair-key", id: "q1", device: phone)),
+        ]
+        for (why, prepare, message) in cases {
+            setUp()
+            prepare()
+            sent = []
+            receive(message)
+            XCTAssertEqual(vault.kept, [], why)
+            XCTAssertEqual(sent, [Message("pair-kept", id: message.id)], why)
+            XCTAssertEqual(vault.open, 0, why)
+        }
+    }
+
+    func testTheListCannotBeWritten() {
+        phoneMakesAKey()
+        vault.works = false
+        receive(Message("pair-key", id: "q1", device: device("d1", "iPhone")))
+        XCTAssertEqual(sent, [Message("pair-kept", id: "q1")])
+        XCTAssertEqual(control.devices, [])
+        XCTAssertEqual(control.pairing, .failed("keep"))
+        XCTAssertEqual(vault.open, 0)
     }
 
     func testClosingTheWindowTakesTheCodeBack() {
@@ -424,22 +595,53 @@ final class ControlTests: XCTestCase {
         receive(Message("pair-code", code: "0123456789", seconds: 120), Message("pair-ask", id: "q2", name: "x"))
         XCTAssertEqual(control.pairing, .none)
         XCTAssertEqual(sent, [Message("pair-close"), Message("pair-answer", id: "q2")])
+        XCTAssertEqual(vault.questions, [])
     }
 
     func testRememberedDevices() {
-        let phone = Device(id: "d1", name: "iPhone", added: 1, seen: 2)
-        receive(Message("devices", devices: [phone]))
-        XCTAssertEqual(control.devices, [phone])
+        let (phone, pc) = (device("d1", "iPhone"), device("d2", "PC"))
+        control.start(devices: [phone, pc])
+        XCTAssertEqual(sent, [Message("devices", devices: [phone, pc])])
+        XCTAssertEqual(control.devices, [phone, pc])
+        control.forget("d3")
+        XCTAssertEqual(vault.questions, [])
+
         control.forget("d1")
-        XCTAssertEqual(sent.last, Message("forget", id: "d1"))
-        receive(Message("devices"))
-        XCTAssertEqual(control.devices, [])
+        control.forget("d2") // the window is still open
+        XCTAssertEqual(vault.questions, ["Nhập mật khẩu máy này để xóa “iPhone”."])
+        password(right: false)
+        XCTAssertEqual(control.devices, [phone, pc])
+        control.forget("d1")
+        password()
+        XCTAssertEqual(vault.kept, [[pc]])
+        XCTAssertEqual(control.devices, [pc])
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(sent.last, Message("devices", devices: [pc]))
+        XCTAssertEqual(vault.open, 0)
+
+        vault.works = false
+        control.forget("d2")
+        password()
+        XCTAssertEqual(control.devices, [pc])
+        XCTAssertEqual(control.pairing, .failed("forget"))
+        XCTAssertEqual(vault.open, 0)
     }
 
     func testRemoteHandsCannotForgetDevices() {
+        control.start(devices: [device("d1", "iPhone")])
         openSession()
         control.forget("d1")
         XCTAssertEqual(sent, [])
+        XCTAssertEqual(vault.questions, [])
+    }
+
+    func testNotesWhichDeviceCame() {
+        var came: [String] = []
+        control.visited = { came.append($0) }
+        openSession()
+        receive(Message("session", round: 1), Message("session", on: true, round: 1, id: "d1", name: "iPhone"))
+        receive(Message("session", on: true, round: 9, id: "d2", name: "x"))
+        XCTAssertEqual(came, ["d1"])
     }
 
     func testTheNetworkPartIsGone() {

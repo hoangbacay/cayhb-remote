@@ -14,17 +14,16 @@ public final class Helper {
         outbox = Outbox(input.fileHandleForWriting) { [process] in process.terminate() }
     }
 
-    /// folder is where it keeps the remembered devices. receive is called for each message in turn,
-    /// lost once when the network part is gone. Both come on a thread of their own. Throws
-    /// Seal.Broken if this is not the program that belongs to the app.
-    public func run(program: URL, seal: Seal, folder: URL, receive: @escaping (Message) -> Void, lost: @escaping () -> Void) throws {
+    /// receive is called for each message in turn, lost once when the network part is gone. Both come on
+    /// a thread of their own. Throws Seal.Broken if this is not the program that belongs to the app.
+    public func run(program: URL, seal: Seal, receive: @escaping (Message) -> Void, lost: @escaping () -> Void) throws {
         guard seal.fits(program) else { throw Seal.Broken() }
-        try start(program: program, seal: seal, folder: folder, receive: receive, lost: lost)
+        try start(program: program, seal: seal, receive: receive, lost: lost)
     }
 
-    func start(program: URL, seal: Seal, folder: URL, receive: @escaping (Message) -> Void, lost: @escaping () -> Void) throws {
+    func start(program: URL, seal: Seal, receive: @escaping (Message) -> Void, lost: @escaping () -> Void) throws {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-        process.arguments = Self.box(program: program.path, folder: folder.path) + ["-dir", folder.path]
+        process.arguments = Self.box(program: program.path)
         process.environment = [:]
         process.currentDirectoryURL = URL(fileURLWithPath: "/")
         try process.run()
@@ -50,16 +49,11 @@ public final class Helper {
     /// How to start a program in a box. The system refuses everything that the rules do not name:
     /// other files, other programs, the screen, the keyboard. Without the box the network part could
     /// do whatever the owner allowed this app to do.
-    static func box(program: String, folder: String) -> [String] {
-        let program = withoutLinks(program)
-        return ["-p", rules, "-D", "PROGRAM=\(program)", "-D", "FOLDER=\(withoutLinks(folder))", program]
-    }
-
-    /// The rules compare paths without links.
-    private static func withoutLinks(_ path: String) -> String {
-        guard let real = realpath(path, nil) else { return path }
+    static func box(program: String) -> [String] {
+        let real = realpath(program, nil) // the rules compare paths without links
         defer { free(real) }
-        return String(cString: real)
+        let program = real.map { String(cString: $0) } ?? program
+        return ["-p", rules, "-D", "PROGRAM=\(program)", program]
     }
 
     private static let rules = """
@@ -68,7 +62,6 @@ public final class Helper {
         (import "system.sb")
         (allow process-exec (literal (param "PROGRAM")))
         (allow file-read* (literal (param "PROGRAM")))
-        (allow file-read* file-write* (subpath (param "FOLDER")))
         (allow sysctl-read)
         (allow network-bind network-inbound (local ip "localhost:8787"))
         (allow network-bind network-inbound (local udp "*:*"))

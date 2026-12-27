@@ -1,6 +1,7 @@
 // What the tests on GitHub's Macs share: the owner's hand, the app, and a window to type into.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
+import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,10 +27,13 @@ export async function until(what, check, ms = 15_000) {
 // The owner's hand, see hand.swift.
 export const temporary = mkdtempSync(join(tmpdir(), 'live-'))
 export const tool = join(temporary, 'hand')
+export const owner = ['owner', randomUUID()] // who may allow devices, with the password
 export const hand = (...args) => execFileSync(tool, args.map(String), { encoding: 'utf8', timeout: 90_000 })
 
 export function begin() {
   execFileSync('swiftc', ['-O', join(root, 'mac/Tests/live/hand.swift'), '-o', tool], { stdio: 'inherit' })
+  // GitHub does not tell the password of its Mac, so somebody else is the administrator here.
+  execFileSync('sudo', ['sysadminctl', '-addUser', owner[0], '-password', owner[1], '-admin'], { stdio: 'ignore' })
 }
 export function end() {
   rmSync(temporary, { recursive: true, force: true })
@@ -76,6 +80,31 @@ export class Field {
       this.#answers.push(done)
       this.tell(command)
     })
+  }
+}
+
+// A device that talks to the network part without a page and makes its key itself.
+export class Phone {
+  #cookie = ''
+  async call(name, body) {
+    const reply = await fetch(`${site}/api/${name}`, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', Origin: site, Cookie: this.#cookie },
+    })
+    this.#cookie = reply.headers.getSetCookie()[0]?.split(';')[0] ?? this.#cookie
+    const answer = reply.status === 204 ? null : await reply.json()
+    if (!reply.ok) throw new Error(`${name}: ${answer.error}`)
+    return answer
+  }
+  register(challenge) {
+    const { x, y } = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'jwk' })
+    const id = randomBytes(20)
+    const authData = Buffer.concat([
+      createHash('sha256').update('localhost').digest(), Buffer.from([0x45, 0, 0, 0, 0]), Buffer.alloc(16), Buffer.from([0, id.length]), id,
+      Buffer.from('a5010203262001215820', 'hex'), Buffer.from(x, 'base64url'), Buffer.from('225820', 'hex'), Buffer.from(y, 'base64url'),
+    ])
+    const clientData = Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge, origin: site, crossOrigin: false }))
+    return { clientData: clientData.toString('base64url'), authData: authData.toString('base64url') }
   }
 }
 

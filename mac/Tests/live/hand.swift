@@ -41,6 +41,24 @@ func wait<T>(for what: String, _ find: () -> T?) -> T {
 
 func press(_ element: AXUIElement) { AXUIElementPerformAction(element, kAXPressAction as CFString) }
 
+func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], _ unit: UInt16? = nil) {
+    for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+        if let unit { event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: [unit]) }
+        event?.flags = flags
+        event?.post(tap: .cghidEventTap)
+    }
+    usleep(10_000)
+}
+
+func type(_ text: String) { for unit in text.utf16 { key(0, [], unit) } }
+
+/// Whether macOS shows its window for the password.
+var passwordIsAsked: Bool {
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    return windows.contains { $0[kCGWindowOwnerName as String] as? String == "SecurityAgent" }
+}
+
 final class Field: NSObject, NSTextViewDelegate {
     private let window = NSWindow(contentRect: NSRect(x: 40, y: 60, width: 420, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
     private let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 320))
@@ -141,14 +159,20 @@ case ("pointer", nil, nil): // where it is, in points from the top left corner o
 case ("front", nil, nil): // which app is in front
     print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")
 case ("type", let text?, nil):
-    for unit in text.utf16 {
-        for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
-            event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: [unit])
-            event?.post(tap: .cghidEventTap)
-        }
-        usleep(10_000)
+    type(text)
+case ("password", let name, let word): // into the window of macOS, or Escape
+    wait(for: "the window for the password") { passwordIsAsked ? true : nil }
+    sleep(2) // it takes keys only a moment later
+    if let name, let word {
+        key(48, .maskShift) // the field for the name is before the one for the password
+        type(name)
+        key(48)
+        type(word)
+        key(36)
+    } else {
+        key(53)
     }
+    wait(for: "the end of the window for the password") { passwordIsAsked ? nil : true }
 case ("field", nil, nil):
     NSApplication.shared.setActivationPolicy(.regular) // before the first window
     Field().run()

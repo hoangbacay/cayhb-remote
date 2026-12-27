@@ -12,6 +12,7 @@ final class App: NSApplication {
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
+    private let owner = Owner()
     private let control: Control
     private let helper: Helper
     private let menu: Menu
@@ -21,7 +22,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     override init() {
         let helper = Helper()
         let mac = ThisMac(tell: helper.send)
-        let control = Control(machine: mac, now: { ProcessInfo.processInfo.systemUptime }, send: helper.send, show: helper.send)
+        let control = Control(machine: mac, vault: owner, now: { ProcessInfo.processInfo.systemUptime }, send: helper.send, show: helper.send)
         mac.connect(show: control.picture, stopped: { control.stop() })
         (self.control, self.helper) = (control, helper)
         menu = Menu(control)
@@ -31,11 +32,16 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         control.changed = { DispatchQueue.main.async { self.refresh() } }
+        control.visited = Visits.note
         do {
-            try helper.run(program: Self.program, seal: Seal(), folder: Self.folder(), receive: control.receive) { [control] in
+            let devices = try owner.devices()
+            try helper.run(program: Self.program, seal: Seal(), receive: control.receive) { [control] in
                 control.lost()
                 DispatchQueue.main.async { self.menu.trouble = .stopped }
             }
+            control.start(devices: devices)
+        } catch is Owner.Damaged {
+            menu.trouble = .list
         } catch {
             menu.trouble = error is Seal.Broken ? .changed : .stopped
         }
@@ -55,13 +61,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 
     private static let program = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/cayhb-helper")
+}
 
-    /// Only this user may look into the folder with the remembered devices.
-    private static func folder() throws -> URL {
-        let files = FileManager.default
-        let folder = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("cayhb-remote")
-        try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        return folder
-    }
+/// When each device came last. Only for the owner to see, so it needs no password.
+enum Visits {
+    private static let name = "visits"
+
+    static func note(_ id: String) { UserDefaults.standard.set(all.merging([id: Date()]) { $1 }, forKey: name) }
+    static func last(_ id: String) -> Date? { all[id] }
+
+    private static var all: [String: Date] { UserDefaults.standard.dictionary(forKey: name) as? [String: Date] ?? [:] }
 }
