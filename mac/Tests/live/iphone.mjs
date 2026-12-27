@@ -110,10 +110,7 @@ const does = {
     return (await until('the code', async () => (await hand('texts', app.pid)).match(/^\d{3} \d{3} \d{4}$/m)?.[0])).replaceAll(' ', '')
   },
   once: digits => answer(digits, 'Chỉ lần này'),
-  async keep(digits) {
-    await showsAFace() // the phone has forgotten it by now in some runs
-    await answer(digits, 'Nhớ thiết bị này')
-  },
+  keep: digits => answer(digits, 'Nhớ thiết bị này'),
   face: () => inside('notifyutil', '-p', 'com.apple.BiometricKit_Sim.pearl.match'),
   telex,
   sentence: number => sentences[Number(number)],
@@ -148,16 +145,9 @@ const server = createServer(socket => {
 
 // It has a face that Face ID knows. The phone forgets that when no program there waits for this news.
 const enrolled = 'com.apple.BiometricKit.enrollmentChanged'
-let keeper
-async function showsAFace() {
-  if (keeper) console.log(`the phone knows a face: ${(await inside('notifyutil', '-g', enrolled)).trim()}, keeper ${keeper.exitCode ?? keeper.signalCode ?? 'runs'}`)
-  const before = keeper
-  keeper = spawn('xcrun', ['simctl', 'spawn', iphone, 'notifyutil', '-w', enrolled], { stdio: 'ignore' })
-  await inside('notifyutil', '-s', enrolled, '1')
-  await inside('notifyutil', '-p', enrolled)
-  before?.kill()
-}
-await showsAFace()
+const keeper = spawn('xcrun', ['simctl', 'spawn', iphone, 'notifyutil', '-w', enrolled], { stdio: 'ignore' })
+await inside('notifyutil', '-s', enrolled, '1')
+await inside('notifyutil', '-p', enrolled)
 
 // The first page on a new iPhone takes up to a minute, too long for the person, so it is opened before.
 const safari = 'com.apple.mobilesafari'

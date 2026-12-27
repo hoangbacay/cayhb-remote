@@ -42,7 +42,7 @@ mac/build.sh                          # dựng build/cayhb-remote.app cho Intel,
 
 Mỗi lần đẩy mã, [GitHub](.github/workflows/check.yml) chạy lại các bài trên máy của họ và quét lỗ hổng của thư viện. Trên một Mac Intel ảo, họ thử thật với màn hình, phím và chuột, gõ vào Safari, Chrome và TextEdit, có cả bộ gõ OpenKey, rồi đi trọn luồng bằng Safari, có chuột và bàn phím như trên PC (`mac/Tests/live/story.mjs`).
 
-Khi trang hay bài thử của nó thay đổi, [một lượt riêng](.github/workflows/iphone.yml) đi trọn luồng với Safari, bàn phím Telex và Face ID của iPhone giả lập (`mac/Tests/live/iphone.mjs`). Lượt này cần Mac ảo chip Apple, có lúc phải chờ lâu mới có máy.
+Khi trang hay bài thử của nó thay đổi, [một lượt riêng](.github/workflows/iphone.yml) đi trọn luồng với Safari, bàn phím Telex và Face ID của iPhone giả lập (`mac/Tests/live/iphone.mjs`). Lượt này cần Mac ảo chip Apple, có lúc phải chờ lâu mới có máy. Bước tạo khóa Face ID ở đó lúc được lúc không: trượt một lượt ngày 26/12 và hai lượt ngày 27/12/2026, đạt các lượt khác với cùng mã. Trang báo máy chưa bật Face ID dù iPhone giả lập đã đăng ký khuôn mặt. Chưa rõ vì sao. Khi trượt, việc Face ID đã làm nằm ở cuối nhật ký của lượt đó.
 
 Phần thử thật chỉ chạy khi có biến `CAYHB_LIVE`. **Đừng đặt biến đó trên máy đang dùng**: bài thử sẽ gõ và bấm lung tung.
 

@@ -42,3 +42,9 @@ jobs:
           done
       - name: Go the whole way with an iPhone
         run: node mac/Tests/live/iphone.mjs
+      - name: What Face ID did, if something failed
+        if: ${{ failure() }}
+        run: |
+          xcrun simctl spawn "$CAYHB_IPHONE" log show --last 9m --style compact --info \
+            --predicate 'process == "coreauthd" OR subsystem CONTAINS "LocalAuthentication" OR process CONTAINS "AuthenticationServices"' |
+            grep -vE "xpc:connection|Accessibility|BackgroundTask" | tail -600
