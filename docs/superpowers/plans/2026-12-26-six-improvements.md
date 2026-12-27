@@ -42,10 +42,10 @@ Xong, commit `2dd4ba6`. `Trackpad` nhận thời gian qua `later(fn, ms)`, `fn(n
 - Go `Msg.PNG []byte`, Swift `Message.png: Data?`.
 - `helper.keep` nhớ tin `cursor` gần nhất cho máy nối sau.
 
-- [ ] Go: `TestLatePhoneGetsEverything` trong `helper_test.go` có thêm `cursor`. Chạy, thấy "unknown message", rồi thêm vào `obey` và `keep`.
-- [ ] Trang: tình huống "con trỏ đổi hình theo Mac" trong `e2e.mjs`: gửi một ảnh đỏ 10x20 đỉnh (3, 4), đếm điểm ảnh đỏ quanh con trỏ; gửi hai ảnh liền nhau thì hiện ảnh sau; đang kéo thì con trỏ có viền xanh.
-- [ ] Mac: `LiveTests.testTellsHowThePointerLooks`: mở cửa sổ có ô chữ, đưa con trỏ vào ra, thấy tin `cursor` khác nhau, ảnh đọc được, cỡ và đỉnh hợp lý.
-- [ ] Commit.
+- [x] Go: `TestLatePhoneGetsEverything` trong `helper_test.go` có thêm `cursor`. Chạy, thấy "unknown message", rồi thêm vào `obey` và `keep`.
+- [x] Trang: tình huống "con trỏ đổi hình theo Mac" trong `e2e.mjs`: gửi một ảnh đỏ 10x20 đỉnh (3, 4), đếm điểm ảnh đỏ quanh con trỏ; gửi hai ảnh liền nhau thì hiện ảnh sau; đang kéo thì con trỏ có viền xanh.
+- [x] Mac: `LiveTests.testTellsHowThePointerLooks`: mở cửa sổ có ô chữ, đưa con trỏ vào ra, thấy tin `cursor` khác nhau, ảnh đọc được, cỡ và đỉnh hợp lý.
+- [x] Commit.
 
 ### Task 4: Ô mật khẩu
 
@@ -53,11 +53,11 @@ Xong, commit `2dd4ba6`. `Trackpad` nhận thời gian qua `later(fn, ms)`, `fn(n
 
 **Interfaces, produces:** tin `{"t":"secret","on":true|vắng}`, gửi lúc bắt đầu phiên và mỗi lần đổi. `helper.keep` nhớ tin gần nhất.
 
-- [ ] Thử trên iPhone giả lập trước: đổi loại ô đang gõ, hay chuyển sang ô thứ hai, cách nào bàn phím không tắt và không mời lưu mật khẩu.
-- [ ] Trang, `e2e.mjs`: tin `secret` tới thì chữ bị che, gõ "aB1" sang ngay từng chữ, Enter vẫn là phím Enter, hết `secret` thì ô trống và gõ tiếng Việt như cũ, nút "Hiện chữ" quay lại ô thường. PC: vẫn là ô chữ, chữ bị che.
-- [ ] Mac: `LiveTests` vào ô mật khẩu thấy `secret` bật, ra thấy tắt.
-- [ ] iPhone giả lập: thêm một bước vào ô mật khẩu trong `Phone.swift`.
-- [ ] Commit.
+- [x] Thử trên iPhone giả lập trước: đổi loại ô đang gõ, hay chuyển sang ô thứ hai, cách nào bàn phím không tắt và không mời lưu mật khẩu.
+- [x] Trang, `e2e.mjs`: tin `secret` tới thì chữ bị che, gõ "aB1" sang ngay từng chữ, Enter vẫn là phím Enter, hết `secret` thì ô trống và gõ tiếng Việt như cũ, nút "Hiện chữ" quay lại ô thường. PC: vẫn là ô chữ, chữ bị che.
+- [x] Mac: `LiveTests` vào ô mật khẩu thấy `secret` bật, ra thấy tắt.
+- [x] iPhone giả lập: thêm một bước vào ô mật khẩu trong `Phone.swift`.
+- [x] Commit.
 
 ### Task 5: Nhịp hình
 
@@ -65,10 +65,10 @@ Xong, commit `2dd4ba6`. `Trackpad` nhận thời gian qua `later(fn, ms)`, `fn(n
 
 **Interfaces, produces:** `struct Pace { static let slow = 30, fast = 60; private(set) var rate: Int; mutating func came(_ now: Double); mutating func late(_ now: Double); mutating func done(_ now: Double, took: Double); mutating func network(kbps: Int); mutating func hot(_ yes: Bool) }`
 
-- [ ] Bài thử lõi: đang động và nhanh thì sau 1 giây lên 60; nén lâu, thiếu chỗ, mạng dưới 3 Mbps hay máy nóng thì không lên; đang 60 mà hỏng thì về 30 trong 1 giây, chờ 5, 10, 20 giây rồi mới thử lại, nhiều nhất 300; màn hình đứng yên thì giữ nguyên nhịp.
-- [ ] `Screen` đổi `minimumFrameInterval` bằng `updateConfiguration`, `Encoder` báo hình vào, hình ra và hình không có chỗ.
-- [ ] `LiveTests`: đổi nhịp giữa chừng không hụt hình.
-- [ ] Commit.
+- [x] Bài thử lõi: đang động và nhanh thì sau 1 giây lên 60; nén lâu, thiếu chỗ, mạng dưới 3 Mbps hay máy nóng thì không lên; đang 60 mà hỏng thì về 30 trong 1 giây, chờ 5, 10, 20 giây rồi mới thử lại, nhiều nhất 120; màn hình đứng yên thì giữ nguyên nhịp.
+- [x] `Screen` đổi `minimumFrameInterval` bằng `updateConfiguration`, `Encoder` báo hình vào, hình ra và hình không có chỗ.
+- [x] `LiveTests`: đổi nhịp giữa chừng không hụt hình.
+- [x] Commit.
 
 ### Task 6: Mật khẩu khi thêm, xóa thiết bị
 
@@ -79,16 +79,16 @@ Xong, commit `2dd4ba6`. `Trackpad` nhận thời gian qua `later(fn, ms)`, `fn(n
 - Go: `device.Device{ID, Name, KeyID, Key, CookieHash, Added int64}`, `device.New(name, keyID, key) (Device, cookie)`, `Store.Set(list)`. `gate.Devices(list)`, `gate.Kept(id, ok)`, `gate.Mac.Key(id, device)`. Bỏ `-dir`.
 - Swift: `protocol Vault { func unlock(_ reason: String, then: @escaping (Permit?) -> Void) }`, `protocol Permit { func keep(_ list: [Device]) -> Bool; func drop() }`, `Control.Pairing.password(id:name:)`, `Control.start(devices:)`.
 
-- [ ] Lõi Swift, `ControlTests`: chưa có mật khẩu thì không có `pair-answer`; hủy thì trở lại câu hỏi; bấm Dừng lúc đang hỏi thì mật khẩu tới sau không cho ai vào; `pair-key` chỉ được ghi khi đúng câu hỏi đã được phép nhớ; ghi hỏng thì `pair-kept` không có `allow`; xóa thì gửi lại danh sách sau khi ghi xong.
-- [ ] Go: bài thử của `device`, `gate`, `helper` theo giao diện mới, gồm: chưa có `pair-kept` thì chưa có phiên và chưa có cookie; Dừng lúc đang chờ ghi; danh sách mới thiếu thiết bị đang điều khiển thì phiên hết.
-- [ ] Mac, `Owner.swift`: hỏi quyền `system.privilege.admin` với lời nhắc, ghi bằng `/bin/sh -p -c` với nội dung qua ống dẫn, đọc lại và so, kiểm chủ và quyền của tệp khi đọc.
-- [ ] Mac ảo: gõ mật khẩu vào cửa sổ thật của macOS, thấy tệp là của root, tài khoản khác không đọc được, bấm Esc thì không có gì đổi.
-- [ ] Hộp cát bỏ hẳn quyền đọc ghi thư mục.
-- [ ] `story.mjs` và `iphone.mjs` gõ mật khẩu khi thêm và xóa thiết bị.
-- [ ] Commit.
+- [x] Lõi Swift, `ControlTests`: chưa có mật khẩu thì không có `pair-answer`; hủy thì trở lại câu hỏi; bấm Dừng lúc đang hỏi thì mật khẩu tới sau không cho ai vào; `pair-key` chỉ được ghi khi đúng câu hỏi đã được phép nhớ; ghi hỏng thì `pair-kept` không có `allow`; xóa thì gửi lại danh sách sau khi ghi xong.
+- [x] Go: bài thử của `device`, `gate`, `helper` theo giao diện mới, gồm: chưa có `pair-kept` thì chưa có phiên và chưa có cookie; Dừng lúc đang chờ ghi; danh sách mới thiếu thiết bị đang điều khiển thì phiên hết.
+- [x] Mac, `Owner.swift`: hỏi quyền `system.privilege.admin` với lời nhắc, ghi bằng `/bin/sh -p -c` với nội dung qua ống dẫn, đọc lại và so, kiểm chủ và quyền của tệp khi đọc.
+- [x] Mac ảo: gõ mật khẩu vào cửa sổ thật của macOS, thấy tệp là của root, tài khoản khác không đọc được, bấm Esc thì không có gì đổi.
+- [x] Hộp cát bỏ hẳn quyền đọc ghi thư mục.
+- [x] `story.mjs` và `iphone.mjs` gõ mật khẩu khi thêm và xóa thiết bị.
+- [x] Commit.
 
 ### Task 7: Kiểm tra trọn bộ, tài liệu
 
 - [ ] `all.sh`, `check` và `iphone` trên GitHub, dựng bằng bộ công cụ thời macOS 13.
-- [ ] Gỡ `measure/`. Sửa `HANDOFF.md`, `README.md`, `CLAUDE.md`, sổ quyết định.
-- [ ] Tự đọc lại toàn bộ thay đổi, ghi rõ là tự đọc.
+- [x] Gỡ `measure/`. Sửa `HANDOFF.md`, `README.md`, `CLAUDE.md`, sổ quyết định.
+- [x] Tự đọc lại toàn bộ thay đổi, ghi rõ là tự đọc.
