@@ -64,6 +64,7 @@ Thay phần mạng trong một ứng dụng đã dựng thì phải ký lại b�
 - Trang web vừa mở trong Chrome mà chưa hiện hình thì chưa nhận phím, kể cả phím của bàn phím Mac. Gõ đúng lúc đó có thể thiếu dấu cách và chữ số. Trang nặng tới mức hiện chữ chậm hơn 1/4 giây thì macOS vẫn có thể tưởng hai dấu cách liền nhau và chèn thừa dấu chấm.
 - iPhone lỡ xóa khóa Face ID trong mục Mật khẩu thì trang vẫn chỉ mời quét mặt. Xóa thiết bị đó trong menu trên Mac rồi thêm lại.
 - Trang web trong Chrome và các ứng dụng làm theo kiểu đó không cho biết chỗ nào đang được chọn. Vì vậy ở đó, xóa trong ô chữ đã đầy (như ô mã 6 chữ cái) mất hai ký tự. Ô chỉ có số thì đúng. Ở ô số có gợi ý, lần xóa đầu chỉ bỏ gợi ý, như khi gõ bằng bàn phím của Mac.
+- Bấm Dừng thì ứng dụng ngừng gửi ngay, nhưng phím đã giao cho macOS thì không rút lại được. Ứng dụng giao nhiều nhất khoảng 100 phím mỗi giây. Ứng dụng nhận chữ chậm hơn thế thì khi dán đoạn rất dài, chữ còn hiện nốt sau khi bấm Dừng: đo được nhiều nhất 1,9 giây trên Mac ảo.
 - Phần mạng bị chiếm thì không tự mở được phiên, nhưng lợi dụng được phiên đang mở và lúc chủ máy đang duyệt thiết bị mới. Bấm Dừng vẫn dừng.
 - Hình chụp theo cỡ hiển thị, không theo từng điểm Retina, để máy Intel cũ chạy nhẹ. Phóng to thì chữ kém nét hơn.
 - Chỉ thấy màn hình chính, không có tiếng, không chép được tệp. Nút Chép và Dán làm việc ngay trên Mac. Chữ chép trên iPhone thì dán vào ô gõ được, chữ chép trên Mac thì chưa sang iPhone được. Phím tắt tính theo bàn phím kiểu Mỹ.
