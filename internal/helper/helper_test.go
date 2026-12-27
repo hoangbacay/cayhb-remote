@@ -63,7 +63,7 @@ func start(t *testing.T) *app {
 	stdout, toMac := io.Pipe()
 	a := &app{T: t, Writer: link.NewWriter(stdin), stdin: stdin, url: "http://" + ln.Addr().String(), log: &safeBuffer{}, done: make(chan error, 1), name: "iPhone"}
 	go func() {
-		a.done <- Run(context.Background(), Config{Origin: origin, Listener: ln, Log: a.log}, fromMac, toMac)
+		a.done <- Run(context.Background(), Config{Origin: origin, Listeners: []net.Listener{ln}, Log: a.log}, fromMac, toMac)
 		toMac.Close()
 	}()
 	go func() {
@@ -300,6 +300,37 @@ func TestWholeFlowOverPipes(t *testing.T) {
 	}
 }
 
+// The Mac app asks and checks the answer itself.
+func TestTheMacAppSeesWhoComesIn(t *testing.T) {
+	a := start(t)
+	a.say(link.Msg{T: "access", On: true, Round: 1, Challenge: []byte("the first question")})
+	site := passkey.Site{Origin: origin, ID: "localhost"}
+	key := passkeytest.New(site)
+	token := a.add(key, true)
+	if m := a.expect("session"); m.Proof != nil {
+		t.Fatalf("it has signed nothing yet: %+v", m)
+	}
+	a.post("/api/leave", map[string]string{"token": token})
+	a.expect("session")
+	a.say(link.Msg{T: "challenge", Round: 1, Challenge: []byte("the second question")})
+	var out map[string]string
+	a.until("the new question", func() bool {
+		_, out = a.post("/api/hello", struct{}{})
+		return out["challenge"] == base64.RawURLEncoding.EncodeToString([]byte("the second question"))
+	})
+	if status, _ := a.post("/api/login", key.Sign([]byte("the second question"))); status != 200 {
+		t.Fatalf("got %d", status)
+	}
+	m := a.expect("session")
+	if m.ID != a.list[0].ID || m.Proof == nil {
+		t.Fatalf("got %+v", m)
+	}
+	proof := passkey.Assertion{KeyID: key.ID, ClientData: m.Proof.ClientData, AuthData: m.Proof.AuthData, Signature: m.Proof.Signature}
+	if err := site.Verify(proof, []byte("the second question"), a.list[0].KeyID, a.list[0].Key); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPhoneIsToldWhatItMissed(t *testing.T) {
 	a := start(t)
 	a.say(link.Msg{T: "access", On: true, Round: 1})
@@ -434,7 +465,7 @@ func TestOnlyListensOnThisMac(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := strings.NewReader("") // it would end by itself, without an error
-	if err := Run(t.Context(), Config{Origin: origin, Listener: ln, Log: io.Discard}, in, io.Discard); err == nil {
+	if err := Run(t.Context(), Config{Origin: origin, Listeners: []net.Listener{ln}, Log: io.Discard}, in, io.Discard); err == nil {
 		t.Fatal("served the whole network")
 	}
 }
@@ -459,7 +490,7 @@ func TestStrangeMessageEndsIt(t *testing.T) {
 		}
 		var in bytes.Buffer
 		link.NewWriter(&in).JSON(m)
-		if err := Run(t.Context(), Config{Origin: origin, Listener: ln, Log: io.Discard}, &in, io.Discard); err == nil {
+		if err := Run(t.Context(), Config{Origin: origin, Listeners: []net.Listener{ln}, Log: io.Discard}, &in, io.Discard); err == nil {
 			t.Fatalf("went on with a Mac app it does not understand: %+v", m)
 		}
 	}

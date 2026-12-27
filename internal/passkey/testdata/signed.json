@@ -1,0 +1,20 @@
+[
+  {
+    "kind": "ES256",
+    "challenge": "MDEyMzQ1Njc4OWFiY2RlZvv/MDEyMzQ1Njc4OWFiY2Q=",
+    "key": "BN1tI+8xuvvwqKm1PveY3aBlJJ7sQ0jaWHAxhtsXlksxho/YGrEGTq8Sy6Jcn1Tu1/EgAmTM7Fqw5wY8rkiyp+o=",
+    "keyId": "9VPbi7Nzr72xppcqJ6ARZTx4Z+8=",
+    "clientData": "eyJjaGFsbGVuZ2UiOiJNREV5TXpRMU5qYzRPV0ZpWTJSbFp2dl9NREV5TXpRMU5qYzRPV0ZpWTJRIiwiY3Jvc3NPcmlnaW4iOmZhbHNlLCJraMOhYyI6InRyw6xuaCBkdXnhu4d0IGPDsyB0aOG7gyB0aMOqbSB0csaw4budbmciLCJvcmlnaW4iOiJodHRwczovL21hYy5leGFtcGxlLnRzLm5ldCIsInR5cGUiOiJ3ZWJhdXRobi5nZXQifQ==",
+    "authData": "Y0OsU0t6AfYoZGerTR4sgNn6zSo5sgoNG1klyclzhc4FAAAAAA==",
+    "signature": "MEQCIDTv+8KITcxQMzKtGz5EpZ5hcoZPaFOd1UA98fea2B3FAiAxhoedGrI4k0x3jUaziDs6rtD0FTnReSVQ7QyAxl0ORA=="
+  },
+  {
+    "kind": "RS256",
+    "challenge": "MDEyMzQ1Njc4OWFiY2RlZvv/MDEyMzQ1Njc4OWFiY2Q=",
+    "key": "qUgHcT2LNn9aacrfda66PPKm2ZlLHMXhdq9wh65M9ZhgDzmBwfGRoBKhLVLuGlF2wDWjJM7NSxnrr7x2Y1PS8VXfFQ1HqGO8AgtOnsEAb1US4IV0PtBtK3VkJ9Onym/m5ysI+OtXu479+cdmjrhXB+6UnzEjjQ59Hmdswl5MkigNrY7TnXAhmnAXLrvtZWvfO3odS48APyg3/YpbM6B5ZF5rbWP5GUKlDa86r8KVKYpPuHKcPXN328V419xMGEP6frtdw2wWmdCNUVeyrUtjfIpVYHSq/sWLGksvc/RFYBv0reJOMUx4pdJqUj6kpnKNtkInzdqCrWVEkzwNokp2qQ==",
+    "keyId": "F3DrP/J1+MFvkyfRQlJjXbwxAYM=",
+    "clientData": "eyJjaGFsbGVuZ2UiOiJNREV5TXpRMU5qYzRPV0ZpWTJSbFp2dl9NREV5TXpRMU5qYzRPV0ZpWTJRIiwiY3Jvc3NPcmlnaW4iOmZhbHNlLCJraMOhYyI6InRyw6xuaCBkdXnhu4d0IGPDsyB0aOG7gyB0aMOqbSB0csaw4budbmciLCJvcmlnaW4iOiJodHRwczovL21hYy5leGFtcGxlLnRzLm5ldCIsInR5cGUiOiJ3ZWJhdXRobi5nZXQifQ==",
+    "authData": "Y0OsU0t6AfYoZGerTR4sgNn6zSo5sgoNG1klyclzhc4FAAAAAA==",
+    "signature": "d+gX1bZhtf+Fbq0RiiLr8upvg/e9oRIw15GPROyUqSCiuuO36M5sJGhnlqQM9jyMtDIMpZAQ7CoMH2m5RFc80vYyQr+XPAHSasPRLxO2J8ZxX2T0cuCYThW4lbf3ogaFRVzXDBSt63XAVngPCXnYazmeVOe7vfebthQpcwLFKrgdYmEUdKXUcA5XKhMAaret/mEZKrjJJRx11faNBUYS7CmS143Gso5bynfOGMGlq9jeNb09JOBAoN19IYn+eQYp0lCGuenSO6aSuPaKXc3rf0d1bd7A+Nu95nxa9jKZTpkhuN1WtouvpiWJC8W7TCVVhjAxmXkw62TPXusAc7n22Q=="
+  }
+]

@@ -17,6 +17,8 @@ final class DeviceTests: XCTestCase {
             whole.replacingOccurrences(of: "\"d1\"", with: "\"\""),
             whole.replacingOccurrences(of: "\"Ag==\"", with: "\"\"").replacingOccurrences(of: "\"Av8=\"", with: "\"\""),
             whole.replacingOccurrences(of: phone.cookieHash.base64EncodedString(), with: "AAAA"),
+            whole.replacingOccurrences(of: "iPhone", with: "iPhone\\n"),
+            whole.replacingOccurrences(of: "iPhone", with: String(repeating: "i", count: 41)),
         ] {
             XCTAssertThrowsError(try Device.list(Data(text.utf8)), text)
         }

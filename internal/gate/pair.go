@@ -129,9 +129,9 @@ func (g *Gate) Answer(id, match string, allow, keep bool) error {
 		a.timer = time.AfterFunc(pairTime, func() { g.giveUp(a) })
 		return nil
 	}
-	token := secret()
+	// The Mac app hears that it comes in before it hears that the question is over.
+	token := g.open(secret(), device.Device{Name: a.name}, nil)
 	g.decide(a, Reply{State: Allowed, Token: token})
-	g.open(token, device.Device{Name: a.name})
 	return nil
 }
 
@@ -203,7 +203,7 @@ func (g *Gate) Kept(id string, ok bool) {
 	}
 	a.timer.Stop()
 	g.ask = nil
-	a.token = g.open(secret(), a.device)
+	a.token = g.open(secret(), a.device, nil)
 	close(a.kept)
 }
 

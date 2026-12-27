@@ -1,7 +1,8 @@
 import Foundation
 
 /// Decides what happens on this Mac. The menu and the windows ask it, the network part only
-/// suggests, and the lock has the last word.
+/// suggests, and the lock has the last word. If somebody took the network part over, it could still
+/// not let anybody in by itself. But it could do in a session whatever the person there may do.
 public final class Control {
     public enum State: Equatable { case off, waiting, controlled(by: String) }
 
@@ -22,6 +23,9 @@ public final class Control {
         var until: Double
     }
     private static let patience = 125.0 // seconds; the network part gives the phone 120
+    private static let welcomeTime = 10.0 // the network part opens the session at once
+    private static let renewal = 60 // seconds
+    private static let kept = 3 // questions, so that a person has at least two minutes to answer one
 
     /// Called on any thread after something below has changed.
     public var changed: () -> Void = {}
@@ -30,6 +34,7 @@ public final class Control {
 
     private let machine: Machine
     private let vault: Vault
+    private let signed: (Proof, Data) -> Bool
     private let now: () -> Double
     private let send: (Message) -> Void
     private let show: (VideoFrame) -> Bool
@@ -41,6 +46,7 @@ public final class Control {
     private let desk = DispatchQueue(label: "cayhb.desk", qos: .userInteractive)
     private let typing = DispatchQueue(label: "cayhb.typing", qos: .userInteractive)
     private var began = false // only on the desk
+    private let clock: DispatchSourceTimer
 
     private let guarded = NSLock()
     private var name = ""
@@ -48,19 +54,26 @@ public final class Control {
     private var grant: Grant?
     private var asking = false // one password at a time
     private var list: [Device] = []
+    private var questions: [Data] = [] // for the keys of the devices
+    private var welcome: (id: String, until: Double)? // was just remembered and has not answered one
 
-    /// send and show pass things on to the network part. show returns false if it dropped the picture.
+    /// signed says whether the signature was made with the private half of this key. send and show
+    /// pass things on to the network part. show returns false if it dropped the picture.
     public init(
-        machine: Machine, vault: Vault, now: @escaping () -> Double, rest: @escaping (Double) -> Void = { Thread.sleep(forTimeInterval: $0) },
+        machine: Machine, vault: Vault, signed: @escaping (Proof, Data) -> Bool, now: @escaping () -> Double, rest: @escaping (Double) -> Void = { Thread.sleep(forTimeInterval: $0) },
         send: @escaping (Message) -> Void, show: @escaping (VideoFrame) -> Bool
     ) {
-        (self.machine, self.vault, self.now, self.send, self.show) = (machine, vault, now, send, show)
+        (self.machine, self.vault, self.signed, self.now, self.send, self.show) = (machine, vault, signed, now, send, show)
         hands = Hands(machine: machine, lock: lock, now: now, rest: rest)
+        clock = DispatchSource.makeTimerSource(queue: desk)
+        clock.schedule(deadline: .now() + .seconds(Self.renewal), repeating: .seconds(Self.renewal), leeway: .seconds(1))
+        clock.setEventHandler { [weak self] in self?.renew() }
+        clock.activate()
     }
 
     public var state: State {
         if lock.controlling { return .controlled(by: read { name }) }
-        return lock.allowed ? .waiting : .off
+        return lock.turn != nil ? .waiting : .off
     }
     public var pairing: Pairing { read { question } }
     public var devices: [Device] { read { list } }
@@ -75,9 +88,26 @@ public final class Control {
 
     public func turnOn() {
         guard state == .off else { return }
-        send(Message("access", on: true, round: lock.turnOn()))
+        open(lock.turnOn())
         desk.async { self.stay() }
-        changed()
+    }
+
+    /// The network part starts over with a new question.
+    private func open(_ round: UInt64) {
+        let question = Proof.question()
+        set {
+            settled()
+            questions = [question]
+        }
+        send(Message("access", on: true, round: round, challenge: question))
+    }
+
+    /// Asks something new, so that an answer which somebody held back is soon worth nothing.
+    func renew() {
+        guard let round = lock.turn else { return }
+        let question = Proof.question()
+        read { questions = (questions + [question]).suffix(Self.kept) }
+        send(Message("challenge", round: round, challenge: question))
     }
 
     /// Once this returns, nothing is typed any more and no picture of what comes next leaves this Mac.
@@ -206,7 +236,7 @@ public final class Control {
         case "input":
             if let input = m.input { typing.async { self.hands.act(input) } }
         case "bitrate":
-            lock.act { machine.encode(kbps: m.kbps ?? 0) }
+            lock.act { machine.encode(kbps: min(max(m.kbps ?? 0, 0), 50_000)) }
         case "keyframe":
             lock.act { machine.keyFrame() }
         case "pair-key":
@@ -221,15 +251,39 @@ public final class Control {
         guard lock.session(round: m.round ?? 0, on: false) else { return }
         finish()
         guard m.on == true else { return }
+        guard let name = admit(m) else {
+            if let round = lock.turn { open(round) }
+            return
+        }
         set {
-            name = m.name ?? ""
+            self.name = name
             settled()
         }
+        renew()
         if let id = m.id { visited(id) }
         began = true
         machine.begin()
         if !lock.session(round: m.round ?? 0, on: true) { finish() } // stopped meanwhile
         changed()
+    }
+
+    /// Who comes in there, by the name that the owner knows. nil if nobody may.
+    private func admit(_ m: Message) -> String? {
+        guard let id = m.id else { // the owner has just typed the password for this one time
+            return read {
+                guard let grant, !grant.keep, now() < grant.until else { return nil }
+                return grant.name
+            }
+        }
+        guard let device = devices.first(where: { $0.id == id }) else { return nil }
+        let (new, questions) = read {
+            defer { welcome = nil }
+            return (welcome.map { $0.id == id && now() < $0.until } ?? false, self.questions)
+        }
+        if new { return device.name }
+        guard let proof = m.proof, let question = questions.first(where: proof.answers), signed(proof, device.key) else { return nil }
+        read { self.questions.removeAll { $0 == question } }
+        return device.name
     }
 
     private func finish() {
@@ -248,13 +302,16 @@ public final class Control {
             if busy { return send(Message("pair-close")) }
             set {
                 settled()
-                question = .code(m.code ?? "", until: now() + Double(m.seconds ?? 0))
+                question = .code(m.code ?? "", until: now() + Double(min(max(m.seconds ?? 0, 0), 120)))
             }
         case ("pair-ask", _):
-            if busy { return send(Message("pair-answer", id: m.id)) }
+            guard !busy, let name = m.name, Device.fits(name: name) else {
+                set { settled() }
+                return send(Message("pair-answer", id: m.id))
+            }
             set {
                 settled()
-                question = .ask(id: m.id ?? "", name: m.name ?? "", wrong: 0)
+                question = .ask(id: m.id ?? "", name: name, wrong: 0)
             }
         case ("pair-wrong", .ask(let id, let name, let wrong)) where id == m.id:
             set { question = .ask(id: id, name: name, wrong: wrong + 1) }
@@ -284,7 +341,7 @@ public final class Control {
               devices.count < Device.most, !devices.contains(where: { $0.id == device.id })
         else { return send(Message("pair-kept", id: m.id)) }
         let kept = save(devices + [device], grant.permit)
-        if !kept { set { question = .failed("keep") } }
+        set { if kept { welcome = (device.id, now() + Self.welcomeTime) } else { question = .failed("keep") } }
         send(Message("pair-kept", id: m.id, allow: kept ? true : nil))
     }
 
@@ -292,6 +349,7 @@ public final class Control {
 
     private func settled() {
         question = .none
+        welcome = nil
         revoke()
     }
     private func revoke() {

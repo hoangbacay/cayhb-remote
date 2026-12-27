@@ -22,7 +22,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     override init() {
         let helper = Helper()
         let mac = ThisMac(tell: helper.send)
-        let control = Control(machine: mac, vault: owner, now: { ProcessInfo.processInfo.systemUptime }, send: helper.send, show: helper.send)
+        let control = Control(machine: mac, vault: owner, signed: signed, now: { ProcessInfo.processInfo.systemUptime }, send: helper.send, show: helper.send)
         mac.connect(show: control.picture, stopped: { control.stop() })
         (self.control, self.helper) = (control, helper)
         menu = Menu(control)

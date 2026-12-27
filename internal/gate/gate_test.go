@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -23,11 +24,13 @@ type mac struct {
 	asks   []string // IDs of questions shown to the owner
 	names  []string
 	closed []string
+	inside bool     // the last question was taken down when its phone was in already
 	keys   chan key // devices that the Mac app shall remember
 	on     bool
 	round  uint64
 	name   string
 	device string // its ID
+	proof  *passkey.Assertion
 }
 
 type key struct {
@@ -46,13 +49,13 @@ func (m *mac) Close(id string, enroll bool) {
 	if enroll {
 		id += " enrolls"
 	}
-	m.closed = append(m.closed, id)
+	m.closed, m.inside = append(m.closed, id), m.on
 }
 func (m *mac) Key(id string, d device.Device) { m.keys <- key{id, d} }
-func (m *mac) Session(round uint64, on bool, d device.Device) {
+func (m *mac) Session(round uint64, on bool, d device.Device, proof *passkey.Assertion) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.round, m.on, m.name, m.device = round, on, d.Name, d.ID
+	m.round, m.on, m.name, m.device, m.proof = round, on, d.Name, d.ID, proof
 }
 
 func (m *mac) controlled() bool {
@@ -80,6 +83,15 @@ type world struct {
 func build(t *testing.T) world {
 	m := &mac{keys: make(chan key, 1)}
 	return world{t, New(site, m), m}
+}
+
+// Access is the switch on the Mac, which has a question for the keys whenever it is on.
+func (w world) Access(on bool, round uint64) {
+	if on {
+		w.Gate.Access(true, round, random(32))
+	} else {
+		w.Gate.Access(false, round, nil)
+	}
 }
 
 // run gives each test a gate with access on, and its own clock.
@@ -178,7 +190,11 @@ func (w world) login(p *passkeytest.Phone, cookie string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return w.Login(d, p.Sign(challenge))
+	token, err := w.Login(d, p.Sign(challenge))
+	if err == nil {
+		w.Renew(w.mac.round, random(32))
+	}
+	return token, err
 }
 
 func (w world) session(token string) *Session {
@@ -231,6 +247,9 @@ func TestAllowOnce(t *testing.T) {
 		r := w.wait(ticket)
 		if r.State != "allowed" || r.Token == "" {
 			w.Fatalf("after the owner allowed it: %+v", r)
+		}
+		if !w.mac.inside {
+			w.Fatal("the Mac app forgets that the owner allowed it before it hears who comes in")
 		}
 		s := w.session(r.Token)
 		w.must(w.Devices(nil))
@@ -462,6 +481,7 @@ func TestReplayRefused(t *testing.T) {
 	})
 }
 
+// The Mac app asks something new every minute.
 func TestFaceIDChallengeExpires(t *testing.T) {
 	run(t, func(w world) {
 		p, cookie, token := w.remember("iPhone")
@@ -469,9 +489,69 @@ func TestFaceIDChallengeExpires(t *testing.T) {
 		d := w.known(cookie)
 		challenge, err := w.Challenge(d)
 		w.must(err)
-		time.Sleep(121 * time.Second)
+		w.Renew(1, random(32))
+		w.Renew(1, random(32))
+		token, err = w.Login(d, p.Sign(challenge))
+		w.must(err)
+		w.Leave(token)
+		challenge, err = w.Challenge(d)
+		w.must(err)
+		for range 3 {
+			w.Renew(1, random(32))
+		}
 		_, err = w.Login(d, p.Sign(challenge))
 		w.want(err, ErrDenied)
+	})
+}
+
+// Somebody who has a copy of the cookie, but not the key, must not keep the owner out.
+func TestAStrangeAnswerSpoilsNothing(t *testing.T) {
+	run(t, func(w world) {
+		p, cookie, token := w.remember("iPhone")
+		w.Leave(token)
+		d := w.known(cookie)
+		mine, err := w.Challenge(d)
+		w.must(err)
+		for range 5 {
+			_, err = w.login(passkeytest.New(site), cookie)
+			w.want(err, ErrDenied)
+		}
+		_, err = w.Login(d, p.Sign(mine))
+		w.must(err)
+	})
+}
+
+func TestQuestionsComeFromTheMac(t *testing.T) {
+	run(t, func(w world) {
+		p, cookie, token := w.remember("iPhone")
+		w.Leave(token)
+		d := w.known(cookie)
+		w.Access(false, 0)
+		w.Access(true, 2)
+		w.Renew(1, []byte("a late one of the round before"))
+		first, err := w.Challenge(d)
+		w.must(err)
+		w.Renew(2, []byte("the newest"))
+		got, err := w.Challenge(d)
+		w.must(err)
+		if string(got) != "the newest" || len(first) != 32 {
+			w.Fatalf("got %q, then %q", first, got)
+		}
+		answer := p.Sign(got)
+		token, err = w.Login(d, answer)
+		w.must(err)
+		if w.mac.proof == nil || !bytes.Equal(w.mac.proof.Signature, answer.Signature) {
+			w.Fatalf("the Mac app cannot see who came in: %+v", w.mac.proof)
+		}
+		w.Leave(token)
+		_, err = w.Login(d, p.Sign(first))
+		w.must(err)
+		_, err = w.Challenge(d) // until the Mac app asks something new
+		w.want(err, ErrOff)
+		w.Access(false, 0)
+		w.Renew(0, random(32))
+		_, err = w.Challenge(d)
+		w.want(err, ErrOff)
 	})
 }
 

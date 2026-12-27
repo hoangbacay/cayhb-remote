@@ -32,6 +32,8 @@ const (
 	aliveEvery = time.Second
 	goneAfter  = 3 * time.Second // nothing heard: let go of keys and mouse buttons
 	deadAfter  = 10 * time.Second
+
+	gatherTime = 3 * time.Second // for this Mac to find its own addresses
 )
 
 // silent replaces the library's own log, which names network addresses.
@@ -178,7 +180,10 @@ func (p *Peer) negotiate(offer string) (string, error) {
 	if err := p.pc.SetLocalDescription(answer); err != nil {
 		return "", err
 	}
-	<-gathered
+	select {
+	case <-gathered:
+	case <-time.After(gatherTime): // the phone tries those that are there
+	}
 	return p.pc.LocalDescription().SDP, nil
 }
 

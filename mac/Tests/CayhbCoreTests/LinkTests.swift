@@ -32,7 +32,8 @@ final class LinkTests: XCTestCase {
             Message("pair-ask", id: "abc", name: "iPhone của tôi"),
             Message("pair-done", id: "abc", allow: true),
             Message("pair-key", id: "abc", device: phone),
-            Message("session", on: true, round: 3, id: "d1", name: "iPhone"),
+            Message("session", on: true, round: 3, id: "d1", name: "iPhone", proof: Proof(clientData: Data([0x7b, 0xfe]), authData: Data([0xff]), signature: Data([0x30, 0xfb]))),
+            Message("session", on: true, round: 3, name: "iPad"),
             Message("input", input: Input(t: "text", s: "Tiếng Việt 👨‍👩‍👧‍👦 \"/\\ ", q: 1)),
             Message("input", input: Input(t: "key", k: 36, f: 9, down: true, q: 2)),
             Message("input", input: Input(t: "move", x: 0.25, y: 1, n: 7, q: 2)),
@@ -44,7 +45,8 @@ final class LinkTests: XCTestCase {
     func testWritesWhatTheNetworkPartReads() throws {
         var out = Data()
         for m in [
-            Message("access", on: true, round: 3),
+            Message("access", on: true, round: 3, challenge: Data([0xfb, 0xff, 0])),
+            Message("challenge", round: 3, challenge: Data([0xfe, 1])),
             Message("pair-open"),
             Message("pair-answer", id: "abc", digits: "001234", allow: true, keep: true),
             Message("devices", devices: [phone]),

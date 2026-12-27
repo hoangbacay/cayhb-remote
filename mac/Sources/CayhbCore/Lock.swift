@@ -1,8 +1,8 @@
 import Foundation
 
-/// The last lock. No picture leaves this Mac and nothing is typed or clicked unless it is open, no
-/// matter what the network part says. It opens only for a session of the round that the owner
-/// turned on last, and Stop closes it before anything else happens.
+/// The last lock. No picture leaves this Mac and nothing is typed or clicked unless it is open.
+/// Control opens it for whoever may come in, but only in the round that the owner turned on last,
+/// and Stop closes it before anything else happens.
 public final class Lock {
     private let lock = NSLock()
     // A long text takes the lock again and again, and NSLock does not serve in order. act has to
@@ -51,7 +51,8 @@ public final class Lock {
     }
 
     public var controlling: Bool { next { open } }
-    var allowed: Bool { next { on } }
+    /// The number of this round. nil while nobody may come in.
+    var turn: UInt64? { next { on ? round : nil } }
 
     private func next<T>(_ body: () -> T) -> T {
         door.lock()

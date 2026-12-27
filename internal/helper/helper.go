@@ -24,9 +24,9 @@ import (
 )
 
 type Config struct {
-	Origin   string       // address of the page, as the phone sees it
-	Listener net.Listener // on this Mac only
-	Log      io.Writer    // what happened, never what was typed, shown or used to sign in
+	Origin    string         // address of the page, as the phone sees it
+	Listeners []net.Listener // on this Mac only
+	Log       io.Writer      // what happened, never what was typed, shown or used to sign in
 }
 
 type helper struct {
@@ -52,8 +52,10 @@ type connection struct {
 
 // Run serves until the Mac app closes in.
 func Run(ctx context.Context, c Config, in io.Reader, out io.Writer) error {
-	if a, ok := c.Listener.Addr().(*net.TCPAddr); !ok || !a.IP.IsLoopback() {
-		return errors.New("helper: must listen on this Mac only")
+	for _, l := range c.Listeners {
+		if a, ok := l.Addr().(*net.TCPAddr); !ok || !a.IP.IsLoopback() {
+			return errors.New("helper: must listen on this Mac only")
+		}
 	}
 	origin, err := url.Parse(c.Origin)
 	if err != nil {
@@ -74,8 +76,10 @@ func Run(ctx context.Context, c Config, in io.Reader, out io.Writer) error {
 
 	h.out.put(link.Msg{T: "ready"}, nil)
 	h.log.Print("phần mạng đã chạy")
-	ended := make(chan error, 3)
-	go func() { ended <- server.Serve(c.Listener) }()
+	ended := make(chan error, 2+len(c.Listeners))
+	for _, l := range c.Listeners {
+		go func() { ended <- server.Serve(l) }()
+	}
 	go func() { ended <- h.out.run(link.NewWriter(out)) }()
 	go func() { ended <- h.listen(link.NewReader(in)) }()
 	select {
@@ -84,7 +88,7 @@ func Run(ctx context.Context, c Config, in io.Reader, out io.Writer) error {
 	case <-ctx.Done():
 	}
 
-	h.gate.Access(false, 0)
+	h.gate.Access(false, 0, nil)
 	h.drop()
 	server.Close()
 	h.out.close()
@@ -124,12 +128,14 @@ func (h *helper) listen(in *link.Reader) error {
 func (h *helper) obey(m link.Msg) error {
 	switch m.T {
 	case "access":
-		h.gate.Access(m.On, m.Round)
+		h.gate.Access(m.On, m.Round, m.Challenge)
 		if m.On {
 			h.log.Print("bật truy cập từ xa")
 		} else {
 			h.log.Print("tắt truy cập từ xa")
 		}
+	case "challenge":
+		h.gate.Renew(m.Round, m.Challenge)
 	case "pair-open":
 		code, seconds, err := h.gate.OpenPairing()
 		if err != nil {
@@ -271,14 +277,18 @@ func (h *helper) Key(id string, d device.Device) {
 	h.out.put(link.Msg{T: "pair-key", ID: id, Device: &d}, nil)
 }
 
-func (h *helper) Session(round uint64, on bool, d device.Device) {
+func (h *helper) Session(round uint64, on bool, d device.Device, a *passkey.Assertion) {
 	if on { // the Mac app answers with how it is now
 		h.mu.Lock()
 		delete(h.kept, "cursor")
 		delete(h.kept, "secret")
 		h.mu.Unlock()
 	}
-	h.out.put(link.Msg{T: "session", Round: round, On: on, ID: d.ID, Name: d.Name}, nil)
+	m := link.Msg{T: "session", Round: round, On: on, ID: d.ID, Name: d.Name}
+	if a != nil {
+		m.Proof = &link.Proof{ClientData: a.ClientData, AuthData: a.AuthData, Signature: a.Signature}
+	}
+	h.out.put(m, nil)
 	if on {
 		h.log.Print("bắt đầu phiên điều khiển")
 	} else {

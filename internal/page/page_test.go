@@ -2,6 +2,7 @@ package page
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,9 +27,9 @@ type mac struct {
 	full bool // it does not remember any more devices
 }
 
-func (m *mac) Ask(id, _ string)                    { m.mu.Lock(); m.ask = id; m.mu.Unlock() }
-func (m *mac) Close(string, bool)                  {}
-func (m *mac) Session(uint64, bool, device.Device) {}
+func (m *mac) Ask(id, _ string)                                        { m.mu.Lock(); m.ask = id; m.mu.Unlock() }
+func (m *mac) Close(string, bool)                                      {}
+func (m *mac) Session(uint64, bool, device.Device, *passkey.Assertion) {}
 func (m *mac) Key(id string, d device.Device) {
 	go func() {
 		if !m.full {
@@ -45,6 +46,20 @@ type world struct {
 	gate *gate.Gate
 	mac  *mac
 	from string // address requests come from
+
+	round, asked uint64
+}
+
+// access is the switch on the Mac.
+func (w *world) access(round uint64) {
+	w.round = round
+	w.gate.Access(true, round, w.question())
+}
+
+// question is what the Mac app asks the keys next.
+func (w *world) question() []byte {
+	w.asked++
+	return fmt.Appendf(nil, "question %d", w.asked)
 }
 
 func open(t *testing.T) *world {
@@ -143,7 +158,7 @@ func (w *world) remember(phone *passkeytest.Phone) (cookie string, h http.Header
 
 func TestNoCookieWhenTheMacDoesNotRemember(t *testing.T) {
 	w := open(t)
-	w.gate.Access(true, 1)
+	w.access(1)
 	w.mac.full = true
 	status, out, h := w.enroll(passkeytest.New(site))
 	if status != 500 || out["error"] != "failed" || out["token"] != nil || h.Get("Set-Cookie") != "" {
@@ -153,6 +168,7 @@ func TestNoCookieWhenTheMacDoesNotRemember(t *testing.T) {
 
 func (w *world) login(phone *passkeytest.Phone, cookie string) (status int, out map[string]any, h http.Header) {
 	w.Helper()
+	w.gate.Renew(w.round, w.question())
 	status, out, h = w.call("/api/hello", struct{}{}, header("Cookie", cookie))
 	if out["state"] != "known" {
 		return
@@ -282,7 +298,7 @@ func TestStrangerLearnsNothing(t *testing.T) {
 		return strings.Join(all, "\n")
 	}
 	off := probe()
-	w.gate.Access(true, 1)
+	w.access(1)
 	on := probe()
 	w.gate.OpenPairing()
 	adding := probe()
@@ -298,7 +314,7 @@ func TestStrangerLearnsNothing(t *testing.T) {
 
 func TestStrangerCannotLockOutOwner(t *testing.T) {
 	w := open(t)
-	w.gate.Access(true, 1)
+	w.access(1)
 	phone := passkeytest.New(site)
 	cookie, _ := w.remember(phone)
 
@@ -323,7 +339,7 @@ func TestStrangerCannotLockOutOwner(t *testing.T) {
 
 func TestKnownDeviceHasItsOwnLimit(t *testing.T) {
 	w := open(t)
-	w.gate.Access(true, 1)
+	w.access(1)
 	phone := passkeytest.New(site)
 	cookie, _ := w.remember(phone)
 	var last int
@@ -338,9 +354,32 @@ func TestKnownDeviceHasItsOwnLimit(t *testing.T) {
 	}
 }
 
+// Somebody has a copy of the cookie, but not the key. That must not keep the owner out.
+func TestAStolenCookieDoesNotKeepTheOwnerOut(t *testing.T) {
+	w := open(t)
+	w.access(1)
+	phone := passkeytest.New(site)
+	cookie, _ := w.remember(phone)
+	owner, thief := w.from, "198.51.100.7:1"
+
+	_, out, _ := w.call("/api/hello", struct{}{}, header("Cookie", cookie))
+	w.from = thief
+	for range 100 {
+		w.call("/api/hello", struct{}{}, header("Cookie", cookie))
+		w.call("/api/login", passkeytest.New(site).Sign(bytes(w, out["challenge"])), header("Cookie", cookie))
+	}
+	w.from = owner
+	if status, got, _ := w.call("/api/login", phone.Sign(bytes(w, out["challenge"])), header("Cookie", cookie)); status != 200 {
+		t.Fatalf("Face ID of the owner: %d %v", status, got)
+	}
+	if status, got, _ := w.login(phone, cookie); status != 200 {
+		t.Fatalf("the owner once more: %d %v", status, got)
+	}
+}
+
 func TestCookieFlags(t *testing.T) {
 	w := open(t)
-	w.gate.Access(true, 1)
+	w.access(1)
 	phone := passkeytest.New(site)
 	cookie, made := w.remember(phone)
 	status, _, renewed := w.login(phone, cookie)
@@ -365,15 +404,15 @@ func TestCookieFlags(t *testing.T) {
 
 func TestComingBack(t *testing.T) {
 	w := open(t)
-	w.gate.Access(true, 1)
+	w.access(1)
 	phone := passkeytest.New(site)
 	cookie, _ := w.remember(phone)
 
-	w.gate.Access(false, 0)
+	w.gate.Access(false, 0, nil)
 	if status, out, _ := w.call("/api/hello", struct{}{}, header("Cookie", cookie)); status != 200 || out["state"] != "off" || out["name"] != "iPhone" {
 		t.Fatalf("switched off: %d %v", status, out)
 	}
-	w.gate.Access(true, 2)
+	w.access(2)
 	status, out, _ := w.login(phone, cookie)
 	if status != 200 {
 		t.Fatalf("login: %d %v", status, out)
@@ -397,7 +436,7 @@ func TestComingBack(t *testing.T) {
 // A PC whose Windows Hello knows only RSA. Its key is larger, also in the list of devices.
 func TestComingBackWithWindowsHello(t *testing.T) {
 	w := open(t)
-	w.gate.Access(true, 1)
+	w.access(1)
 	pc := passkeytest.NewRSA(site)
 	cookie, _ := w.remember(pc)
 	if status, out, _ := w.login(pc, cookie); status != 200 || out["token"] == nil {
@@ -412,7 +451,7 @@ func TestComingBackWithWindowsHello(t *testing.T) {
 
 func TestBusyWithAnotherDevice(t *testing.T) {
 	w := open(t)
-	w.gate.Access(true, 1)
+	w.access(1)
 	first, second := passkeytest.New(site), passkeytest.New(site)
 	a, _ := w.remember(first)
 	b, _ := w.remember(second)
@@ -426,7 +465,7 @@ func TestBusyWithAnotherDevice(t *testing.T) {
 
 func TestWaitEndsWhenThePhoneLeaves(t *testing.T) {
 	w := open(t)
-	w.gate.Access(true, 1)
+	w.access(1)
 	code, _, _ := w.gate.OpenPairing()
 	_, in, _ := w.call("/api/code", map[string]string{"code": code, "name": "x"})
 	begin := time.Now()

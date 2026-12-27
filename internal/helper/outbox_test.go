@@ -19,7 +19,7 @@ func enter(t *testing.T) (g *gate.Gate, token string, phone sink) {
 	t.Helper()
 	mac := &helper{log: log.New(io.Discard, "", 0), out: newOutbox()}
 	g = gate.New(passkey.Site{Origin: origin, ID: "localhost"}, mac)
-	g.Access(true, 1)
+	g.Access(true, 1, nil)
 	code, _, _ := g.OpenPairing()
 	ticket, digits, _ := g.Enter(code, "iPhone")
 	question := mac.out.list[len(mac.out.list)-1]

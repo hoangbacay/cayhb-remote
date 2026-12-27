@@ -252,6 +252,23 @@ story('lần sau chỉ cần quét Face ID', async (mac, phone) => {
   await phone.picture()
 })
 
+story('gõ trong phiên thứ hai cũng đủ chữ', async (mac, phone) => {
+  await remember(mac, phone)
+  await phone.field.focus()
+  await phone.page.keyboard.insertText('phiên đầu ')
+  await mac.until('the first text', () => mac.text === 'phiên đầu ')
+  await phone.button('Thoát').click()
+  await mac.expect('session', m => !m.on)
+  await phone.button('Vào bằng Face ID').click()
+  await mac.expect('session', m => m.on)
+  await phone.picture()
+  mac.field = []
+  await phone.field.focus()
+  await phone.page.keyboard.insertText('một ')
+  await phone.page.keyboard.insertText('hai ')
+  await mac.until('the text of the second session', () => mac.text === 'một hai ')
+})
+
 story('không quét được Face ID thì không vào', async (mac, phone) => {
   await remember(mac, phone)
   await comeBack(mac, phone)

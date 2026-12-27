@@ -59,7 +59,7 @@ type page struct {
 	files     map[string]file
 	calls     map[string]http.HandlerFunc
 	strangers *limit.Limiter // by address, only for guessing codes
-	devices   *limit.Limiter // by remembered device
+	devices   *limit.Limiter // by remembered device and address, so that nobody else uses it up
 }
 
 type file struct {
@@ -215,7 +215,7 @@ func (p *page) known(r *http.Request) (d device.Device, cookie string, err error
 	switch {
 	case !ok:
 		return d, "", gate.ErrDenied
-	case !p.devices.Allow(d.ID):
+	case !p.devices.Allow(d.ID + " " + p.source(r)):
 		return d, "", errSlow
 	}
 	return d, c.Value, nil

@@ -33,26 +33,37 @@ var ErrTooBig = errors.New("link: frame too big")
 
 // Msg is every JSON message in either direction. T names it; each message uses only some fields.
 type Msg struct {
-	T       string          `json:"t"`
-	On      bool            `json:"on,omitempty"`
-	Round   uint64          `json:"round,omitempty"`
-	ID      string          `json:"id,omitempty"`
-	Name    string          `json:"name,omitempty"`
-	Code    string          `json:"code,omitempty"`
-	Seconds int             `json:"seconds,omitempty"`
-	Digits  string          `json:"digits,omitempty"`
-	Allow   bool            `json:"allow,omitempty"`
-	Keep    bool            `json:"keep,omitempty"`
-	Kbps    int             `json:"kbps,omitempty"`
-	X       float64         `json:"x,omitempty"`
-	Y       float64         `json:"y,omitempty"`
-	W       int             `json:"w,omitempty"`
-	H       int             `json:"h,omitempty"`
-	PNG     []byte          `json:"png,omitempty"` // the pointer as the Mac draws it
-	Error   string          `json:"error,omitempty"`
+	T       string  `json:"t"`
+	On      bool    `json:"on,omitempty"`
+	Round   uint64  `json:"round,omitempty"`
+	ID      string  `json:"id,omitempty"`
+	Name    string  `json:"name,omitempty"`
+	Code    string  `json:"code,omitempty"`
+	Seconds int     `json:"seconds,omitempty"`
+	Digits  string  `json:"digits,omitempty"`
+	Allow   bool    `json:"allow,omitempty"`
+	Keep    bool    `json:"keep,omitempty"`
+	Kbps    int     `json:"kbps,omitempty"`
+	X       float64 `json:"x,omitempty"`
+	Y       float64 `json:"y,omitempty"`
+	W       int     `json:"w,omitempty"`
+	H       int     `json:"h,omitempty"`
+	PNG     []byte  `json:"png,omitempty"` // the pointer as the Mac draws it
+	Error   string  `json:"error,omitempty"`
+
+	Challenge []byte `json:"challenge,omitempty"` // what the keys of devices have to sign now
+	Proof     *Proof `json:"proof,omitempty"`
+
 	Device  *device.Device  `json:"device,omitempty"`
 	Devices []device.Device `json:"devices,omitempty"`
 	Input   *Input          `json:"input,omitempty"`
+}
+
+// Proof is what the key of a remembered device signed to come in. The Mac app checks it once more.
+type Proof struct {
+	ClientData []byte `json:"clientData"`
+	AuthData   []byte `json:"authData"`
+	Signature  []byte `json:"signature"`
 }
 
 // Video is one H.264 access unit in Annex B form. Time is when the screen was captured.

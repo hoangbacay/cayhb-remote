@@ -1,5 +1,6 @@
 // Plays the Mac app: starts the real network part and talks to it over its pipes.
 import { spawn, execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,6 +47,7 @@ export class Mac {
   inputs = []
   log = ''
   devices = [] // those that it remembers
+  welcome = '' // the one that was just remembered
   remembers = true
 
   constructor(frames) {
@@ -73,7 +75,12 @@ export class Mac {
   // The switch in the menu. Off is the Stop button.
   access(on) {
     if (on) this.round++
-    this.send(on ? { t: 'access', on, round: this.round } : { t: 'access' })
+    this.send(on ? { t: 'access', on, round: this.round, challenge: this.question() } : { t: 'access' })
+  }
+
+  // What the keys of the devices have to sign next.
+  question() {
+    return randomBytes(32).toString('base64')
   }
 
   async quit() {
@@ -107,9 +114,13 @@ export class Mac {
     if (m.t === 'session') {
       this.session = Boolean(m.on)
       if (m.on && m.round !== this.round) throw new Error(`session of round ${m.round} in round ${this.round}`)
+      if (m.on && m.id && !m.proof && m.id !== this.welcome) throw new Error('it came in without an answer of its key')
+      this.welcome = ''
+      if (m.on) this.send({ t: 'challenge', round: this.round, challenge: this.question() })
     }
     if (m.t === 'pair-key') {
       if (this.remembers) this.remember([...this.devices, m.device])
+      this.welcome = m.device.id
       this.send({ t: 'pair-kept', id: m.id, allow: this.remembers })
     }
     if (m.t === 'input') this.#act(m.input)

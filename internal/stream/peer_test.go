@@ -389,6 +389,40 @@ func TestBadOffer(t *testing.T) {
 	}
 }
 
+// deafNet does not answer when a program wants a port.
+type deafNet struct {
+	transport.Net
+	stuck chan struct{}
+}
+
+func (n deafNet) ListenUDP(string, *net.UDPAddr) (transport.UDPConn, error) {
+	<-n.stuck
+	return nil, net.ErrClosed
+}
+
+// The next connection waits for this one, so a network that never answers must not hold it up.
+func TestSlowNetworkOfTheMac(t *testing.T) {
+	t.Parallel()
+	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	must(t, err)
+	defer pc.Close()
+	_, err = pc.CreateDataChannel("keys", nil)
+	must(t, err)
+	offer, err := pc.CreateOffer(nil)
+	must(t, err)
+
+	deaf := deafNet{newWAN(t, 0, 1e9).mac, make(chan struct{})}
+	defer close(deaf.stuck)
+	begin := time.Now()
+	p, _, err := Answer(offer.SDP, &Order{}, &mac{}, func(bool) {}, func(s *webrtc.SettingEngine) { s.SetNet(deaf) })
+	if err == nil {
+		go p.Close()
+	}
+	if took := time.Since(begin); err != nil || took > 2*gatherTime {
+		t.Fatalf("got %v after %v", err, took)
+	}
+}
+
 // film plays a Mac that always has something new to show and obeys the bitrate it is told.
 func film(m *mac, peer *Peer, d time.Duration, wants int) (frames int, sent map[uint32]time.Time) {
 	sent = map[uint32]time.Time{}

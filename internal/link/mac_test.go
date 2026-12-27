@@ -22,7 +22,8 @@ func TestSharedWithTheMacApp(t *testing.T) {
 		{T: "pair-ask", ID: "abc", Name: "iPhone của tôi"},
 		{T: "pair-done", ID: "abc", Allow: true},
 		{T: "pair-key", ID: "abc", Device: &phone},
-		{T: "session", On: true, Round: 3, ID: "d1", Name: "iPhone"},
+		{T: "session", On: true, Round: 3, ID: "d1", Name: "iPhone", Proof: &Proof{[]byte{0x7b, 0xfe}, []byte{0xff}, []byte{0x30, 0xfb}}},
+		{T: "session", On: true, Round: 3, Name: "iPad"},
 		{T: "input", Input: &Input{T: "text", S: "Tiếng Việt 👨‍👩‍👧‍👦 \"/\\ ", Q: 1}},
 		{T: "input", Input: &Input{T: "key", K: 36, F: 9, Down: true, Q: 2}},
 		{T: "input", Input: &Input{T: "move", X: 0.25, Y: 1, N: 7, Q: 2}},
@@ -49,7 +50,8 @@ func TestSharedWithTheMacApp(t *testing.T) {
 	defer written.Close()
 	r := NewReader(written)
 	for _, want := range []any{
-		Msg{T: "access", On: true, Round: 3},
+		Msg{T: "access", On: true, Round: 3, Challenge: []byte{0xfb, 0xff, 0}},
+		Msg{T: "challenge", Round: 3, Challenge: []byte{0xfe, 1}},
 		Msg{T: "pair-open"},
 		Msg{T: "pair-answer", ID: "abc", Digits: "001234", Allow: true, Keep: true},
 		Msg{T: "devices", Devices: []device.Device{phone}},
